@@ -35,15 +35,10 @@ internal interface NativeOfflineArchiveDb : Closeable {
         val title: String,
         val forumName: String,
         val hostStamp: String,
-        val defaultSortType: Int = 0,
-        val savedAt: Long,
         val updatedAt: Long,
         val replyCount: Int,
-        val subfloorCount: Int,
         val mediaCount: Int,
-        val originalCount: Int,
         val mediaBytes: Long,
-        val hasHotOrder: Boolean,
         val portableCoverage: NativeOfflinePortableArchive.Coverage,
         val contentBytes: Long = 0L,
         val avatarBytes: Long = 0L,
@@ -106,6 +101,7 @@ internal interface NativeOfflineArchiveDb : Closeable {
         val previewByteSize: Long,
         val galleryRelPath: String? = null,
         val galleryByteSize: Long = 0L,
+        val sourceUrl: String? = null,
     ) {
         val needsInline: Boolean get() = !original && galleryRelPath == relPath && previewRelPath == null
 
@@ -122,11 +118,15 @@ internal interface NativeOfflineArchiveDb : Closeable {
             }
             val inline = (if (original) incoming else this).takeIf { primary.original && !it.original && !it.needsInline }
             val gallery = if (incoming.galleryRelPath != null) incoming else this
+            val mergedSourceUrl = primary.sourceUrl ?: if (original == incoming.original) {
+                sourceUrl ?: incoming.sourceUrl
+            } else null
             return primary.copy(
                 previewRelPath = preview?.previewRelPath ?: inline?.relPath,
                 previewByteSize = preview?.previewByteSize ?: inline?.byteSize ?: 0L,
                 galleryRelPath = gallery.galleryRelPath,
                 galleryByteSize = gallery.galleryByteSize,
+                sourceUrl = mergedSourceUrl,
             )
         }
     }
@@ -219,10 +219,15 @@ internal class AndroidSqliteArchiveDb(private val dbFile: File) : NativeOfflineA
         dbFile.parentFile?.let { Files.createDirectories(it.toPath()) }
         database = SQLiteDatabase.openOrCreateDatabase(dbFile.path, null, preserveArchiveOnCorruption)
         try {
-            require(database.version == 0 || database.version == SCHEMA_VERSION) { "Unsupported offline archive schema: ${database.version}" }
-            check(database.version == 0 || NativeOfflineArchiveSchema.complete(database)) { "Incomplete offline archive schema" }
+            require(database.version == 0 || NativeOfflineArchiveSchema.isSupportedVersion(database.version)) {
+                "Unsupported offline archive schema: ${database.version}"
+            }
+            check(database.version == 0 || NativeOfflineArchiveSchema.completeForVersion(database, database.version)) {
+                "Incomplete offline archive schema"
+            }
             NativeOfflineArchiveSchema.configure(database)
             NativeOfflineArchiveSchema.initialize(database, POST_ASC_ORDER)
+            check(NativeOfflineArchiveSchema.complete(database)) { "Incomplete offline archive schema" }
         } catch (failure: Throwable) {
             runCatching { database.close() }
             throw failure
@@ -237,19 +242,14 @@ internal class AndroidSqliteArchiveDb(private val dbFile: File) : NativeOfflineA
                 t.title,
                 t.forum_name,
                 t.host_stamp,
-                t.default_sort_type,
-                t.saved_at,
                 t.updated_at,
-                $SAVE_COUNT_COLUMNS,
+                $REPLY_COUNT_COLUMN,
+                $MEDIA_COUNT_COLUMN,
                 (SELECT COALESCE(SUM(m.byte_size + CASE WHEN m.preview_rel_path = m.rel_path THEN 0 ELSE m.preview_byte_size END
                     + CASE WHEN m.gallery_rel_path = m.rel_path OR m.gallery_rel_path = m.preview_rel_path
                         THEN 0 ELSE m.gallery_byte_size END), 0)
                     FROM thread_media tm JOIN media m ON m.media_key = tm.media_key
                     WHERE tm.generation_id = t.generation_id) AS media_bytes,
-                EXISTS(SELECT 1 FROM post_hot_order h JOIN posts p
-                    ON p.generation_id = h.generation_id AND p.post_id = h.post_id
-                    WHERE h.generation_id = t.generation_id AND h.only_author = 0
-                    AND p.floor != 1) AS has_hot_order,
                 $PORTABLE_COVERAGE_COLUMNS,
                 LENGTH(t.header_proto) +
                     COALESCE((SELECT SUM(LENGTH(p.post_proto) + COALESCE(LENGTH(CAST(p.portable_json AS BLOB)), 0)) FROM posts p WHERE p.generation_id = t.generation_id), 0) +
@@ -267,17 +267,13 @@ internal class AndroidSqliteArchiveDb(private val dbFile: File) : NativeOfflineA
                     title = cursor.getString(1),
                     forumName = cursor.getString(2),
                     hostStamp = cursor.getString(3),
-                    defaultSortType = cursor.getInt(4),
-                    savedAt = cursor.getLong(5),
-                    updatedAt = cursor.getLong(6),
-                    replyCount = cursor.getInt(7),
-                    subfloorCount = cursor.getInt(8),
-                    mediaCount = cursor.getInt(9),
-                    originalCount = cursor.getInt(10),
-                    mediaBytes = cursor.getLong(11),
-                    hasHotOrder = cursor.getInt(12) != 0,
-                    portableCoverage = NativeOfflinePortableArchive.Coverage.fromPresence(cursor.getInt(13) != 0, cursor.getInt(14) != 0),
-                    contentBytes = cursor.getLong(15), avatarBytes = cursor.getLong(16),
+                    updatedAt = cursor.getLong(4),
+                    replyCount = cursor.getInt(5),
+                    mediaCount = cursor.getInt(6),
+                    mediaBytes = cursor.getLong(7),
+                    portableCoverage = NativeOfflinePortableArchive.Coverage.fromPresence(cursor.getInt(8) != 0, cursor.getInt(9) != 0),
+                    contentBytes = cursor.getLong(10),
+                    avatarBytes = cursor.getLong(11),
                 )
             }
         }
@@ -705,6 +701,7 @@ internal class AndroidSqliteArchiveDb(private val dbFile: File) : NativeOfflineA
                         put("preview_byte_size", merged.previewByteSize)
                         put("gallery_rel_path", merged.galleryRelPath)
                         put("gallery_byte_size", merged.galleryByteSize)
+                        put("source_url", merged.sourceUrl)
                     }
                     if (existing == null) {
                         values.put("media_key", media.key)
@@ -951,6 +948,7 @@ internal class AndroidSqliteArchiveDb(private val dbFile: File) : NativeOfflineA
         previewByteSize = cursor.getLong(5),
         galleryRelPath = cursor.getString(6),
         galleryByteSize = cursor.getLong(7),
+        sourceUrl = cursor.getString(8),
     )
 
     private fun readPostMetaInternal(generationId: Long, postId: Long): NativeOfflineArchiveDb.KnownPostState? {
@@ -1081,14 +1079,17 @@ internal class AndroidSqliteArchiveDb(private val dbFile: File) : NativeOfflineA
     private fun Collection<*>.placeholders(): String = joinToString(",") { "?" }
 
     companion object {
-        const val SCHEMA_VERSION = NativeOfflineArchiveSchema.VERSION
         private val preserveArchiveOnCorruption = DatabaseErrorHandler { }
         private const val MEDIA_COLUMNS = "m.media_key, m.rel_path, m.is_original, m.preview_rel_path, " +
-            "m.byte_size, m.preview_byte_size, m.gallery_rel_path, m.gallery_byte_size"
+            "m.byte_size, m.preview_byte_size, m.gallery_rel_path, m.gallery_byte_size, m.source_url"
+        private const val REPLY_COUNT_COLUMN =
+            "(SELECT COUNT(*) FROM posts p WHERE p.generation_id = t.generation_id AND p.floor != 1) AS reply_count"
+        private const val MEDIA_COUNT_COLUMN =
+            "(SELECT COUNT(*) FROM thread_media tm WHERE tm.generation_id = t.generation_id) AS media_count"
         private const val SAVE_COUNT_COLUMNS = """
-            (SELECT COUNT(*) FROM posts p WHERE p.generation_id = t.generation_id AND p.floor != 1) AS reply_count,
+            $REPLY_COUNT_COLUMN,
             (SELECT COUNT(DISTINCT s.parent_post_id) FROM subposts s WHERE s.generation_id = t.generation_id) AS subfloor_count,
-            (SELECT COUNT(*) FROM thread_media tm WHERE tm.generation_id = t.generation_id) AS media_count,
+            $MEDIA_COUNT_COLUMN,
             (SELECT COUNT(*) FROM thread_media tm JOIN media m ON m.media_key = tm.media_key
                 WHERE tm.generation_id = t.generation_id AND m.is_original = 1) AS original_count
         """
@@ -1112,12 +1113,5 @@ internal class AndroidSqliteArchiveDb(private val dbFile: File) : NativeOfflineA
             existingFloor > 1 -> false
             else -> incomingFloor > 0
         }
-
-        fun shouldUpgradePost(
-            existing: NativeOfflineArchiveDb.KnownPostState,
-            incoming: NativeOfflineArchiveDb.PostRecord,
-        ): Boolean = shouldReplacePostMetadata(existing.floor, incoming.floor) ||
-            (existing.authorId == null && incoming.authorId != null) ||
-            (incoming.agreeNum > existing.agreeNum)
     }
 }

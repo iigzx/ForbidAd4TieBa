@@ -35,10 +35,12 @@ import com.forbidad4tieba.hook.ui.SettingsVersionInfoProvider
 import com.forbidad4tieba.hook.ui.SwitchItem
 import com.forbidad4tieba.hook.ui.TabCustomizationDialog
 import com.forbidad4tieba.hook.ui.UiStyle
+import com.forbidad4tieba.hook.ui.UiStyle.applyTabularNumerals
 import com.forbidad4tieba.hook.ui.UiText
 import com.forbidad4tieba.hook.ui.about.AboutItem
 import com.forbidad4tieba.hook.ui.applySettingsBrandTagStyle
 import com.forbidad4tieba.hook.ui.applySettingsCodeTextStyle
+import com.forbidad4tieba.hook.ui.applySettingsDialogTitleStyle
 import com.forbidad4tieba.hook.ui.applySettingsMessageStyle
 import com.forbidad4tieba.hook.ui.applySettingsSectionTitleStyle
 import com.forbidad4tieba.hook.ui.showSettingsDialog
@@ -57,6 +59,7 @@ import com.forbidad4tieba.hook.ui.settings.forms.BottomTabsForm.showBottomTabDia
 import com.forbidad4tieba.hook.ui.settings.forms.CustomPostFilterForm.showCustomPostFilterDialog
 import com.forbidad4tieba.hook.ui.settings.forms.CommentLevelFilterForm.showCommentLevelFilterDialog
 import com.forbidad4tieba.hook.ui.settings.forms.FreeCopyForm.showFreeCopyDialog
+import com.forbidad4tieba.hook.ui.settings.forms.ImageMediaForm.showImageMediaDialog
 import com.forbidad4tieba.hook.ui.settings.forms.HomeTopTabsForm.showHomeTopTabDialog
 import com.forbidad4tieba.hook.ui.settings.forms.KeywordFilterForm.showCommentFilterKeywordDialog
 import com.forbidad4tieba.hook.ui.settings.forms.KeywordFilterForm.showCustomPostFilterContentKeywordDialog
@@ -116,6 +119,7 @@ internal object SettingsMenuController {
                     onCommentFilterKeyword = { showCommentFilterKeywordDialog(context, prefs) },
                     onPbLikeAutoReply = { showPbLikeAutoReplyDialog(context, prefs) },
                     onFreeCopy = { items -> showFreeCopyDialog(context, prefs, items, featureStatusMap) },
+                    onImageMedia = { items -> showImageMediaDialog(context, prefs, items, featureStatusMap) },
                     onPerformanceOptimization = { groups ->
                         showPerformanceOptimizationDialog(context, prefs, groups, featureStatusMap)
                     },
@@ -184,6 +188,7 @@ internal object SettingsMenuController {
                         defaultValue = if (support.supported) item.defaultValue else false,
                         actionIcon = item.actionIcon,
                         actionContentDescription = item.actionContentDescription,
+                        actionEnabled = support.supported || item.actionEnabledWhenUnsupported,
                         onActionClick = item.onActionClick,
                         statusWarning = statusWarning,
                     )
@@ -206,7 +211,7 @@ internal object SettingsMenuController {
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
                 includeFontPadding = false
                 setLineSpacing(2f * density, 1f)
-                setPadding(0, (padding * 0.3f).toInt(), 0, (padding * 0.3f).toInt())
+                setPadding(0, (4 * density).toInt(), 0, (8 * density).toInt())
                 visibility = View.GONE
             }
 
@@ -214,6 +219,8 @@ internal object SettingsMenuController {
             val defaultEnabledRow = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = (UiStyle.MIN_TOUCH_TARGET_DP * density).toInt()
+                UiStyle.applyBorderlessRipple(this)
                 setPadding(0, (padding * 0.5f).toInt(), 0, (padding * 0.3f).toInt())
             }
             val arrowSize = (20 * density).toInt()
@@ -360,6 +367,7 @@ internal object SettingsMenuController {
                 setTextColor(tokensForDefault.textSecondary)
                 gravity = Gravity.CENTER_HORIZONTAL
                 includeFontPadding = false
+                applyTabularNumerals()
                 setPadding(padding, 0, padding, padding)
             })
 
@@ -377,17 +385,16 @@ internal object SettingsMenuController {
                     gravity = Gravity.CENTER_VERTICAL
 
                     addView(TextView(context).apply {
+                        id = android.R.id.title
                         text = UiText.Settings.MODULE_SETTINGS
-                        textSize = 22f
-                        letterSpacing = 0.02f
-                        setTextColor(tokensTitle.textPrimary)
-                        typeface = Typeface.DEFAULT_BOLD
+                        applySettingsDialogTitleStyle(tokensTitle, density)
                     })
 
-                    addView(android.widget.ImageView(context).apply {
+                    val syncIcon = android.widget.ImageView(context).apply {
                         setImageResource(android.R.drawable.ic_popup_sync)
                         setColorFilter(tokensTitle.accent)
                         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                        UiStyle.applyBorderlessRipple(this)
                         setPadding((4 * density).toInt(), (4 * density).toInt(), (4 * density).toInt(), (4 * density).toInt())
                         val lp = LinearLayout.LayoutParams((24 * density).toInt(), (24 * density).toInt())
                         lp.leftMargin = (8 * density).toInt()
@@ -396,7 +403,9 @@ internal object SettingsMenuController {
                             UiStyle.animateIconTap(v)
                             showSymbolScanActionDialog(context, classLoader ?: context.classLoader)
                         }
-                    })
+                    }
+                    addView(syncIcon)
+                    UiStyle.expandTouchTarget(syncIcon)
                 }
                 addView(titleRow)
 
@@ -475,6 +484,7 @@ internal object SettingsMenuController {
             dialog.setOnShowListener {
                 val confirmButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 confirmButton.setTextColor(tokens.danger)
+                confirmButton.applyTabularNumerals()
                 var secondsLeft = RESTRICTED_FEATURE_CONFIRM_DELAY_SECONDS
                 confirmButton.text = UiText.Settings.restrictedFeatureConfirmWaiting(secondsLeft)
                 confirmButton.updateButtonEnabledState(false)

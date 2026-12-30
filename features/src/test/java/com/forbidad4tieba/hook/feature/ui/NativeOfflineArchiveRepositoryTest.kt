@@ -143,15 +143,15 @@ class NativeOfflineArchiveRepositoryTest : NativeOfflineArchiveTestBase() {
         assertTrue(root.walkTopDown().none { it.name.contains("34567") || it.name.contains("76543") })
         val archive = NativeOfflineThreadExporter.projectPortable("34567", requireNotNull(repo.readPortableThread("76543", "1001", portableStamp)))
         val output = ByteArrayOutputStream()
-        NativeOfflineThreadExportArchive.write(archive, output, "76543")
+        NativeOfflineThreadExportArchive.write(archive, output)
         val manifest = ZipInputStream(ByteArrayInputStream(output.toByteArray())).use { zip ->
             assertEquals("manifest.json", zip.nextEntry.name)
             zip.readBytes().toString(Charsets.UTF_8)
         }
         assertFalse(manifest.contains("\"accountId\""))
-        assertEquals(com.forbidad4tieba.hook.ui.TiebaAccountIdentity.accountIdSha256("76543"),
-            org.json.JSONObject(manifest).getString("accountIdSha256"))
+        assertFalse(org.json.JSONObject(manifest).has("accountIdSha256"))
         assertFalse(manifest.contains("34567"))
+        assertFalse(manifest.contains("76543"))
     }
 
     @Test fun retiringVisitCommitsAcceptedGalleryAndRenderedAvatarBeforeFinalization() = checkQueuedMediaRetirement(false)
@@ -399,8 +399,8 @@ class NativeOfflineArchiveRepositoryTest : NativeOfflineArchiveTestBase() {
     }
 
     @Test
-    fun canonicalRevisitKeepsUnvisitedPostsAndRepliesAndReaderDoesNotDecodeHostPayloads() {
-        val db = InMemoryArchiveDb().apply { allowNativeThreadRead = false }
+    fun canonicalRevisitKeepsUnvisitedPostsAndRepliesForPortableReader() {
+        val db = InMemoryArchiveDb()
         val repo = NativeOfflineArchiveRepository(temporary.newFolder()) { db }
         fun reply(id: Long, body: List<NativeOfflineTrialExportBlock>) = NativeOfflineArchiveDb.SubpostRecord(
             20L, id, id.toInt(), 5L, byteArrayOf(), NativeOfflinePortableArchive.encodePost(

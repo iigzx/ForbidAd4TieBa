@@ -218,7 +218,7 @@ class NativeOfflineArchiveOrderingAndSubfloorTest : NativeOfflineArchiveTestBase
                 assertTrue(hotHtml.contains("data-end=\"已到末尾，共保存 43 条评论\""))
             } finally { document.close() }
             val saved = requireNotNull(repo.readPortableThread("34", "1001", portableStamp))
-            val model = org.json.JSONObject(NativeOfflineArchiveTransfer.export(saved, "34").model)
+            val model = org.json.JSONObject(NativeOfflineArchiveTransfer.export(saved).model)
             val plan = NativeOfflineArchiveTransfer.prepare(model, emptyMap())
             val imported = NativeOfflineArchiveRepository(temporary.newFolder()) { InMemoryArchiveDb() }
             NativeOfflineArchiveTransfer.apply(imported, "34", plan) { true }
@@ -447,13 +447,14 @@ class NativeOfflineArchiveOrderingAndSubfloorTest : NativeOfflineArchiveTestBase
             NativeOfflineTrialTargets.HotOrder(true, 30L, 1, 2),
         )
         create("34", "host", authorOrders)
-        assertFalse(repo.listThreads("34").single().hasHotOrder)
+        fun savedOrders() = requireNotNull(repo.readPortableReaderArchive("34", "1001", "host")).hotOrders.toSet()
+        assertEquals(authorOrders.toSet(), savedOrders())
         val allOrders = listOf(
             NativeOfflineTrialTargets.HotOrder(false, 20L, 1, 2),
             NativeOfflineTrialTargets.HotOrder(false, 30L, 1, 1),
         )
         repo.applyBatch("34", "1001", "host", NativeOfflineArchiveDb.BatchWrite(hotPages = allOrders.asHotPages()))
-        assertTrue(repo.listThreads("34").single().hasHotOrder)
+        assertEquals((authorOrders + allOrders).toSet(), savedOrders())
         val revisited = NativeOfflineTrialTargets.HotOrder(true, 20L, 2, 1)
         repo.applyBatch("34", "1001", "host", NativeOfflineArchiveDb.BatchWrite(hotPages = listOf(revisited).asHotPages()))
         listOf(NativeOfflineTrialTargets.SORT_TYPE_ASC, NativeOfflineTrialTargets.SORT_TYPE_DESC).forEach { sort ->

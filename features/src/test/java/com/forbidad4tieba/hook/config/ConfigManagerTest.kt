@@ -1,51 +1,88 @@
 package com.forbidad4tieba.hook.config
 
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.SharedPreferences
-import com.forbidad4tieba.hook.contracts.BuildIdentity
 import com.forbidad4tieba.hook.contracts.ModuleBuildInfo
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import com.forbidad4tieba.hook.symbol.model.HookFeatureState
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
+import com.forbidad4tieba.hook.testing.setTestSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
-import sun.misc.Unsafe
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 
 class ConfigManagerTest {
-    private val prefsField = ConfigManager::class.java.getDeclaredField("prefs").apply { isAccessible = true }
-    private val contextField = ConfigManager::class.java.getDeclaredField("appContext").apply { isAccessible = true }
-    private val listenerField = ConfigManager::class.java.getDeclaredField("prefsListener").apply { isAccessible = true }
-    private val snapshotField = ConfigManager::class.java.getDeclaredField("settingsSnapshot").apply {
-        isAccessible = true
+    @get:Rule val config = ConfigManagerFixture()
+
+    private val enabledChoices = mapOf(
+        AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED to true,
+        PerformancePreferences.KEY_ENABLE_PERFORMANCE_OPTIMIZATION to true,
+        PerformancePreferences.KEY_BLOCK_CLOUD_HOT_UPDATE to true,
+    )
+
+    @Test
+    fun earlyCloudHotUpdateGateHonorsPersistedAndPublishedLocksWithoutInitialization() {
+        for ((persistedLock, publishedLock) in listOf(false to false, true to false, false to true, true to true)) {
+            val user = TestPreferences(enabledChoices, readMethods = setOf("getBoolean"))
+            val state = TestPreferences(
+                mapOf(RemoteEnvironmentState.REMOTE_RESTRICTED_FEATURES_LOCK_ACTIVE.key to persistedLock),
+                readMethods = setOf("getBoolean"),
+            )
+            val context = PreferencesContext.create(user.prefs, state.prefs)
+            RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote = publishedLock
+            assertFalse(ConfigManager.isInitialized())
+
+            assertEquals(
+                !persistedLock && !publishedLock,
+                ConfigManager.readEarlyCloudHotUpdateBlockEnabled(context),
+            )
+
+            assertFalse(ConfigManager.isInitialized())
+            assertEquals(publishedLock, RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote)
+            assertEquals(enabledChoices, user.values)
+            assertEquals(0, user.writes)
+            assertEquals(0, state.writes)
+        }
     }
-    private val versionField = ConfigManager::class.java.getDeclaredField("settingsSnapshotVersion").apply {
-        isAccessible = true
+
+    @Test
+    fun earlyCloudHotUpdateGateRequiresEveryLocalChoiceWhenRemoteLockIsAbsent() {
+        val disabledChoices = listOf(emptyMap<String, Boolean>()) + enabledChoices.keys.flatMap { key ->
+            listOf(enabledChoices - key, enabledChoices + (key to false))
+        }
+        val state = TestPreferences(emptyMap<String, Boolean>(), readMethods = setOf("getBoolean"))
+        for (choices in disabledChoices) {
+            val user = TestPreferences(choices, readMethods = setOf("getBoolean"))
+
+            val context = PreferencesContext.create(user.prefs, state.prefs)
+            assertFalse(choices.toString(), ConfigManager.readEarlyCloudHotUpdateBlockEnabled(context))
+            assertFalse(ConfigManager.isInitialized())
+        }
     }
-    private val availabilityField = ConfigManager::class.java.getDeclaredField("scanFeatureAvailability").apply {
-        isAccessible = true
+
+    @Test
+    fun earlyCloudHotUpdateGateFailsClosedWhenPersistedRemoteLockCannotBeRead() {
+        val user = TestPreferences(enabledChoices, readMethods = setOf("getBoolean"))
+        val unreadableState = TestPreferences(emptyMap<String, Boolean>())
+
+        val context = PreferencesContext.create(user.prefs, unreadableState.prefs)
+        assertFalse(ConfigManager.readEarlyCloudHotUpdateBlockEnabled(context))
+        assertFalse(ConfigManager.isInitialized())
     }
-    private val buildIdentityField = BuildIdentity::class.java
-        .getDeclaredField("installed").apply { isAccessible = true }
 
     @Test
     fun concurrentRuntimeUpdatesPreserveEveryChangeAndPublicationVersion() {
-        val previousSnapshot = snapshotField.get(null)
-        val previousVersion = versionField.getLong(null)
         val workers = Executors.newFixedThreadPool(4)
         val ready = CountDownLatch(4)
         val start = CountDownLatch(1)
         try {
-            snapshotField.set(null, SettingsSnapshot.bootstrap().copy(postModelScoreStatsPostLimit = 0))
-            versionField.setLong(null, 0L)
+            setTestSettings(SettingsSnapshot.bootstrap().copy(postModelScoreStatsPostLimit = 0))
             val updates = (1..4).map {
                 workers.submit {
                     ready.countDown()
@@ -66,44 +103,29 @@ class ConfigManagerTest {
             start.countDown()
             workers.shutdownNow()
             check(workers.awaitTermination(10, TimeUnit.SECONDS))
-            snapshotField.set(null, previousSnapshot)
-            versionField.setLong(null, previousVersion)
         }
     }
 
     @Test
     fun restartFlushReportsCommitFailureWithoutChangingUserSettings() {
-        val previousPrefs = prefsField.get(null)
         var commitSucceeded = false
         val user = TestPreferences(
             mutableMapOf(AccountPreferences.KEY_ENABLE_AUTO_SIGN_IN to false),
             editorMethods = setOf("commit"),
             onCommit = { commitSucceeded },
         )
-        try {
-            prefsField.set(null, user.prefs)
-            assertFalse(ConfigManager.flushUserSettings())
-            commitSucceeded = true
-            assertTrue(ConfigManager.flushUserSettings())
-            assertEquals(2, user.commits)
-            assertEquals(mapOf(AccountPreferences.KEY_ENABLE_AUTO_SIGN_IN to false), user.values)
-        } finally {
-            prefsField.set(null, previousPrefs)
-        }
+        config.usePreferences(user.prefs)
+        assertFalse(ConfigManager.flushUserSettings())
+        commitSucceeded = true
+        assertTrue(ConfigManager.flushUserSettings())
+        assertEquals(2, user.commits)
+        assertEquals(mapOf(AccountPreferences.KEY_ENABLE_AUTO_SIGN_IN to false), user.values)
     }
 
     @Test
-    fun resetReinstallsOneListenerAndRejectsDetachedPreferencesAtPublication() {
-        val previousPrefs = prefsField.get(null)
-        val previousContext = contextField.get(null)
-        val previousListener = listenerField.get(null)
-        val previousSnapshot = snapshotField.get(null)
-        val previousVersion = versionField.getLong(null)
-        val previousAvailability = availabilityField.get(null)
-        val previousRemoteLock = RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote
-        val previousBuildIdentity = buildIdentityField.get(null)
+    fun initializationRegistersOneListenerAndRefreshUsesTheCurrentPreferencesAtPublication() {
         val build = ModuleBuildInfo("test", 1, 1, debug = true)
-        buildIdentityField.set(null, build)
+        config.installBuild(build)
 
         val user = preferences(
             mutableMapOf(
@@ -120,92 +142,74 @@ class ConfigManagerTest {
             ),
             readMethods = setOf("getBoolean"),
         )
-        val unsafe = Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }
-        val context = (unsafe.get(null) as Unsafe).allocateInstance(PreferencesContext::class.java)
-            as PreferencesContext
-        context.user = user.prefs
-        context.moduleState = state.prefs
+        val context = PreferencesContext.create(user.prefs, state.prefs)
+        config.reset(SettingsSnapshot.bootstrap().copy(isAutoSignInEnabled = true), initialVersion = 7L)
+        ConfigManager.init(context)
+        ConfigManager.init(context)
+
+        assertTrue(ConfigManager.snapshotVersion() > 7L)
+        assertFalse(ConfigManager.snapshot().isAutoSignInEnabled)
+        assertFalse(ConfigManager.isScanFeatureAvailable(AccountPreferences.KEY_ENABLE_AUTO_SIGN_IN))
+        assertEquals(1, user.listenerCount)
+        assertSame(context, ConfigManager.getAppContext())
+
+        ConfigManager.applyScanAvailability(
+            context,
+            mapOf(HookFeatureKey.AUTO_SIGN_IN to HookFeatureStatus(state = HookFeatureState.PARTIAL)),
+            refreshRuntime = true,
+        )
+        assertEquals(
+            ConfigManager.ScanFeatureAvailabilityState.PARTIAL,
+            ConfigManager.getScanFeatureAvailabilityState(AccountPreferences.KEY_ENABLE_AUTO_SIGN_IN),
+        )
+        assertTrue(ConfigManager.snapshot().isAutoSignInEnabled)
+
+        val published = ConfigManager.snapshot()
+        val publishedVersion = ConfigManager.snapshotVersion()
+        user.prefs.edit().putBoolean(AccountPreferences.KEY_ENABLE_AUTO_SIGN_IN, false).apply()
+        assertSame(published, ConfigManager.snapshot())
+        assertEquals(publishedVersion, ConfigManager.snapshotVersion())
+
+        user.notifyChanged(AccountPreferences.KEY_ENABLE_AUTO_SIGN_IN)
+        assertNotSame(published, ConfigManager.snapshot())
+        assertFalse(ConfigManager.snapshot().isAutoSignInEnabled)
+        assertEquals(publishedVersion + 1, ConfigManager.snapshotVersion())
+
+        ConfigManager.applyScanAvailability(
+            context,
+            mapOf(HookFeatureKey.AUTO_SIGN_IN to HookFeatureStatus(state = HookFeatureState.DISABLED)),
+            refreshRuntime = true,
+        )
+        assertFalse(ConfigManager.isScanFeatureAvailable(AccountPreferences.KEY_ENABLE_AUTO_SIGN_IN))
+        assertFalse(ConfigManager.snapshot().isAutoSignInEnabled)
+
+        // A refresh waiting for publication must read the owner selected inside the lock.
+        user.prefs.edit().putBoolean(ReplyPreferences.KEY_VERIFY_REPLY_AFTER_POST, true).apply()
+        context.user = preferences(mutableMapOf(
+            "user_settings_version_code" to build.versionCode,
+            ReplyPreferences.KEY_VERIFY_REPLY_AFTER_POST to false,
+            AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED to true,
+        )).prefs
+        val refresh = FutureTask<Unit> { ConfigManager.refreshRuntimeSettings() }
+        val refresher = Thread(refresh, "test-settings-refresh")
         try {
-            prefsField.set(null, null)
-            contextField.set(null, null)
-            listenerField.set(null, null)
-            snapshotField.set(ConfigManager, SettingsSnapshot.bootstrap().copy(isAutoSignInEnabled = true))
-            versionField.setLong(ConfigManager, 7L)
-            availabilityField.set(ConfigManager, emptyMap<String, ConfigManager.ScanFeatureAvailabilityState>())
-            RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote = false
-
-            ConfigManager.resetRuntimeAfterUserDataClear(context)
-
-            assertTrue(ConfigManager.snapshotVersion() > 7L)
-            assertFalse(ConfigManager.snapshot().isAutoSignInEnabled)
-            assertFalse(ConfigManager.isScanFeatureAvailable(AccountPreferences.KEY_ENABLE_AUTO_SIGN_IN))
-            assertEquals(1, user.listenerCount)
-            assertSame(context, ConfigManager.getAppContext())
-
-            ConfigManager.applyScanAvailability(
-                context,
-                mapOf(HookFeatureKey.AUTO_SIGN_IN to HookFeatureStatus(state = HookFeatureState.PARTIAL)),
-                refreshRuntime = true,
-            )
-            assertEquals(
-                ConfigManager.ScanFeatureAvailabilityState.PARTIAL,
-                ConfigManager.getScanFeatureAvailabilityState(AccountPreferences.KEY_ENABLE_AUTO_SIGN_IN),
-            )
-            assertTrue(ConfigManager.snapshot().isAutoSignInEnabled)
-
-            val published = ConfigManager.snapshot()
-            val publishedVersion = ConfigManager.snapshotVersion()
-            user.prefs.edit().putBoolean(AccountPreferences.KEY_ENABLE_AUTO_SIGN_IN, false).apply()
-            assertSame(published, ConfigManager.snapshot())
-            assertEquals(publishedVersion, ConfigManager.snapshotVersion())
-
-            user.notifyChanged(AccountPreferences.KEY_ENABLE_AUTO_SIGN_IN)
-            assertNotSame(published, ConfigManager.snapshot())
-            assertFalse(ConfigManager.snapshot().isAutoSignInEnabled)
-            assertEquals(publishedVersion + 1, ConfigManager.snapshotVersion())
-
-            ConfigManager.applyScanAvailability(
-                context,
-                mapOf(HookFeatureKey.AUTO_SIGN_IN to HookFeatureStatus(state = HookFeatureState.DISABLED)),
-                refreshRuntime = true,
-            )
-            assertFalse(ConfigManager.isScanFeatureAvailable(AccountPreferences.KEY_ENABLE_AUTO_SIGN_IN))
-            assertFalse(ConfigManager.snapshot().isAutoSignInEnabled)
-
-            // A refresh waiting for publication must not revive preferences detached by a reset.
-            user.prefs.edit().putBoolean(ReplyPreferences.KEY_VERIFY_REPLY_AFTER_POST, true).apply()
-            context.user = preferences(mutableMapOf(
-                "user_settings_version_code" to build.versionCode,
-                ReplyPreferences.KEY_VERIFY_REPLY_AFTER_POST to false,
-                AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED to true,
-            )).prefs
-            val refresh = FutureTask<Unit> { ConfigManager.refreshRuntimeSettings() }
-            val refresher = Thread(refresh, "test-settings-refresh")
-            try {
-                synchronized(ConfigManager) {
-                    refresher.start()
-                    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-                    while (refresher.state != Thread.State.BLOCKED && !refresh.isDone && System.nanoTime() < deadline) {
-                        Thread.yield()
-                    }
-                    assertEquals(Thread.State.BLOCKED, refresher.state)
-                    ConfigManager.resetRuntimeAfterUserDataClear(context)
+            synchronized(ConfigManager) {
+                refresher.start()
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+                while (refresher.state != Thread.State.BLOCKED && !refresh.isDone && System.nanoTime() < deadline) {
+                    Thread.yield()
                 }
-                refresh.get(10, TimeUnit.SECONDS)
-                assertFalse(ConfigManager.snapshot().isReplyVisibilityProbeEnabled)
-            } finally {
-                refresher.join(10000)
-                check(!refresher.isAlive)
+                assertEquals(Thread.State.BLOCKED, refresher.state)
+                config.usePreferences(context.user)
             }
+            refresh.get(10, TimeUnit.SECONDS)
+            assertFalse(ConfigManager.snapshot().isReplyVisibilityProbeEnabled)
+            val current = ConfigManager.snapshot()
+            user.notifyChanged(ReplyPreferences.KEY_VERIFY_REPLY_AFTER_POST)
+            assertSame(current, ConfigManager.snapshot())
         } finally {
-            prefsField.set(null, previousPrefs)
-            contextField.set(null, previousContext)
-            listenerField.set(null, previousListener)
-            snapshotField.set(null, previousSnapshot)
-            versionField.setLong(null, previousVersion)
-            availabilityField.set(null, previousAvailability)
-            RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote = previousRemoteLock
-            buildIdentityField.set(null, previousBuildIdentity)
+            refresher.join(10000)
+            check(!refresher.isAlive)
         }
     }
 
@@ -214,17 +218,4 @@ class ConfigManagerTest {
         readMethods = setOf("getBoolean", "getInt", "getString", "getAll"),
         editorMethods = setOf("putBoolean", "putInt", "remove", "apply"),
     )
-
-    private class PreferencesContext : ContextWrapper(null) {
-        lateinit var user: SharedPreferences
-        lateinit var moduleState: SharedPreferences
-
-        override fun getApplicationContext(): Context = this
-
-        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences = when (name) {
-            ConfigManager.USER_SETTINGS_PREFS_NAME -> user
-            ConfigManager.MODULE_STATE_PREFS_NAME -> moduleState
-            else -> error("Unexpected preferences: $name")
-        }
-    }
 }

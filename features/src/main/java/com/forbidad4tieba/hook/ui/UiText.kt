@@ -9,7 +9,7 @@ object UiText {
             "不主动加载帖子内容" to "仅保存主动打开帖子、滚动评论或展开回复时由贴吧加载的内容。模块不会自动翻页、请求未浏览的评论、展开楼中楼或下载原图，也不会重新加载帖子。收藏后，为补齐已保存回复的缺失头像，可能进行有限的头像请求",
             "楼中楼" to "收藏前的外层预览，以及收藏时仍打开、能定位到数据的楼中楼展开页可以保存。已关闭且数据不再保留的展开页无法追溯。收藏后主动展开和继续加载的楼中楼会增量保存。",
             "图片与原图" to "图片从贴吧现有缓存保存，缓存缺失时可能暂时无法保存。收藏后主动点击“查看原图”并加载成功，会尝试保存原图；收藏前查看过的原图，仅在收藏时仍能定位且缓存文件未被清理时才能保存。不会为补齐图片主动下载原图。",
-            "导出与隐私" to "单帖导出和帖子备份均不包含原始账号 ID、设备标识、本地路径和浏览设置，但包含经 SHA256 脱敏处理的 user_id；公开作者资料、正文、发帖时间和原始图片会保留；内容或图片元数据仍可能含敏感信息，分享前请检查。导出文件不是匿名文件",
+            "导出与隐私" to "单帖导出和帖子备份均不包含原始账号 ID、设备标识、本地路径和浏览设置；公开作者资料、正文、发帖时间和原始图片会保留；内容或图片元数据仍可能含敏感信息，分享前请检查。导出文件不是匿名文件",
             "存储与备份" to "副本保存在贴吧应用的私有数据目录，因此清除贴吧数据或卸载贴吧会导致副本丢失",
             "对浏览的影响" to "启用该功能后仅在帖子打开时轻量检测收藏状态；若在帖子保存完成前强制结束进程，可能造成尚未提交的增量丢失或者副本损坏",
         )
@@ -159,7 +159,7 @@ object UiText {
         const val BLOCK_AD_POST_PAGE_LABEL = "帖子页广告"
         const val BLOCK_AD_POST_PAGE_DESC = "屏蔽帖子详情页列表广告、广告请求、掉落广告和广告实验"
         const val BLOCK_AD_FORUM_PAGE_LABEL = "吧页面广告"
-        const val BLOCK_AD_FORUM_PAGE_DESC = "屏蔽吧页面广告弹窗、动画浮层和底部游戏推广"
+        const val BLOCK_AD_FORUM_PAGE_DESC = "屏蔽吧页面广告弹窗、动画浮层、顶部小应用入口、下拉后的整个「更多版块」和底部游戏推广"
         const val BLOCK_AD_STRATEGY_LABEL = "开屏与广告策略"
         const val BLOCK_AD_STRATEGY_DESC = "屏蔽开屏及首页推荐顶部广告，关闭免广告状态和广告策略开关"
         const val BLOCK_AD_SEARCH_BOX_TEXT_LABEL = "搜索框文字广告"
@@ -169,7 +169,7 @@ object UiText {
         const val BLOCK_AD_MINE_TAB_WEB_LABEL = "净化我的页面"
         const val BLOCK_AD_MINE_TAB_WEB_DESC = "隐藏我的页 Web 推广区块"
         const val BLOCK_AD_HOME_SIDE_BAR_WEB_LABEL = "净化首页侧边栏"
-        const val BLOCK_AD_HOME_SIDE_BAR_WEB_DESC = "隐藏首页侧边栏 Web 推广区块"
+        const val BLOCK_AD_HOME_SIDE_BAR_WEB_DESC = "隐藏首页侧边栏 Web 推广与小应用区块"
         const val BLOCK_AD_HOME_BOTTOM_EASTER_EGG_LABEL = "首页悬浮广告"
         const val BLOCK_AD_HOME_BOTTOM_EASTER_EGG_DESC = "屏蔽首页底部倒计时彩蛋广告及视频素材预下载"
         const val FILTER_PB_SIMILAR_RECOMMEND_LABEL = "过滤相关推荐卡"
@@ -240,7 +240,7 @@ object UiText {
         const val CUSTOM_POST_FILTER_KEYWORD_DIALOG_TITLE = CUSTOM_POST_FILTER_FORUM_KEYWORD_LABEL
         const val CUSTOM_POST_FILTER_KEYWORD_GUIDE = "按吧名屏蔽首页推荐帖"
         const val CUSTOM_POST_FILTER_CONTENT_KEYWORD_DIALOG_TITLE = CUSTOM_POST_FILTER_CONTENT_KEYWORD_LABEL
-        const val CUSTOM_POST_FILTER_CONTENT_KEYWORD_GUIDE = "按标题或摘要屏蔽首页和吧内的帖子。"
+        const val CUSTOM_POST_FILTER_CONTENT_KEYWORD_GUIDE = "按标题或摘要屏蔽首页和吧内的帖子"
         const val KEYWORD_LITERAL = "关键词"
         const val KEYWORD_REGEX = "正则"
         const val KEYWORD_HINT = "输入关键词"
@@ -250,7 +250,7 @@ object UiText {
         const val KEYWORD_NO_RULES = "尚未添加规则"
         const val KEYWORD_EMPTY = "请输入有效内容"
         const val KEYWORD_DUPLICATE = "规则已存在"
-        const val KEYWORD_REGEX_INVALID = "请检查正则语法，RE2 不支持前后查找和反向引用。"
+        const val KEYWORD_REGEX_INVALID = "请检查正则语法，RE2 不支持前后查找和反向引用"
         const val KEYWORD_REGEX_EMPTY = "该正则可能匹配空内容，容易误屏蔽，请修改后再添加"
         fun keywordRegexComplexity(length: Int) = "正则过于复杂，请减少重复次数或缩短表达式（最多 $length 个字符）"
         fun keywordRegexLimit(count: Int) = "每组最多添加 $count 条正则"
@@ -336,7 +336,7 @@ object UiText {
         const val HIDE_PB_TOP_ENTER_BAR_DESC = "移除帖子页顶部的吧头像、吧名和进吧入口"
         const val DISABLE_PB_FLOOR_DECORATIONS_LABEL = "禁用/精简楼层装饰件"
         const val DISABLE_PB_FLOOR_DECORATIONS_UI_DESC = "独立精简帖子页楼层的头像挂件与直播光环，保留静态头像、等级与认证标识"
-        const val DISABLE_PB_FLOOR_DECORATIONS_PERF_DESC = "开启性能优化时，停用帖子页楼层挂件动图、直播循环动画及自定义头像软件渲染。界面优化也可单独启用此效果。"
+        const val DISABLE_PB_FLOOR_DECORATIONS_PERF_DESC = "开启性能优化时，停用帖子页楼层挂件动图、直播循环动画及自定义头像软件渲染。界面优化也可单独启用此效果"
         const val HIDE_RECOMMEND_SEARCH_BOX_LABEL = "移除推荐搜索框"
         const val HIDE_RECOMMEND_SEARCH_BOX_DESC = "移除首页推荐页的搜索框"
         const val FILTER_ENTER_FORUM_WEB_LABEL = "净化进吧页面"
@@ -357,8 +357,8 @@ object UiText {
         const val PB_LIKE_AUTO_REPLY_CONTENT_HINT = "输入点赞帖子后自动发送的回复"
         const val PB_LIKE_AUTO_REPLY_CONTENT_EMPTY = "回复内容不能为空"
         const val PB_LIKE_AUTO_REPLY_CONTENT_SAVED = "自动回复内容已保存"
-        const val REPLY_VISIBILITY_PROBE_LABEL = "评论检测"
-        const val REPLY_VISIBILITY_PROBE_DESC = "发送评论后 Toast 输出评论发送状态，用于检测评论是否仅自己可见"
+        const val REPLY_VISIBILITY_PROBE_LABEL = "回复可见性检测"
+        const val REPLY_VISIBILITY_PROBE_DESC = "发送评论后探测回复可见性，用于检测评论是否仅自己可见"
         const val REPLY_VISIBILITY_PROBE_DIALOG_TITLE = REPLY_VISIBILITY_PROBE_LABEL
         const val REPLY_VISIBILITY_PROBE_GUIDE =
             "通过点赞获取评论发布后检测时间内的评论状态"
@@ -367,15 +367,19 @@ object UiText {
         const val REPLY_VISIBILITY_PROBE_INTERVAL_UNIT = "ms"
         const val REPLY_VISIBILITY_PROBE_CONFIG_SAVED = "评论检测配置已保存"
         const val REPLY_VISIBILITY_PROBE_CONFIG_INVALID = "评论检测配置无效"
+        const val REPLY_VISIBILITY_PROBE_SUCCESS_MESSAGE = "成功"
+        const val REPLY_VISIBILITY_PROBE_NOT_PUBLIC_MESSAGE = "该回复可能未公开"
         const val REPLY_VISIBILITY_PROBE_CODE_SEND_FAILED = "send_failed"
         const val REPLY_VISIBILITY_PROBE_CODE_EMPTY_RESPONSE = "empty_response"
         const val REPLY_VISIBILITY_PROBE_CODE_MISSING_RESULT = "missing_result"
         const val REPLY_VISIBILITY_PROBE_CODE_TIMEOUT = "timeout"
-        const val REPLY_VISIBILITY_PROBE_SEND_FAILED = "评论发送验证请求发送失败。"
-        const val REPLY_VISIBILITY_PROBE_EMPTY_RESPONSE = "评论发送验证响应为空。"
-        const val REPLY_VISIBILITY_PROBE_TIMEOUT = "评论发送验证响应超时。"
+        const val REPLY_VISIBILITY_PROBE_SEND_FAILED = "评论发送验证请求发送失败"
+        const val REPLY_VISIBILITY_PROBE_EMPTY_RESPONSE = "评论发送验证响应为空"
+        const val REPLY_VISIBILITY_PROBE_TIMEOUT = "评论发送验证响应超时"
         const val REPLY_VISIBILITY_PROBE_MISSING_RESULT =
-            "无法获取点赞响应 error_code/error_msg。"
+            "无法获取点赞响应 error_code/error_msg"
+        fun replyVisibilityProbeResult(message: String, code: String): String = "$message（$code）"
+
         fun replyVisibilityProbeMaxAttemptsDesc(min: Int, max: Int, defaultValue: Int): String =
             "返回成功前最大检测的次数，范围 $min-$max"
         fun replyVisibilityProbeIntervalDesc(min: Int, max: Int, defaultValue: Int): String =
@@ -384,6 +388,8 @@ object UiText {
         const val DISABLE_AUTO_REFRESH_DESC = "保留首页缓存，阻止进入推荐页和回到前台时的自动刷新"
         const val DISABLE_PB_GESTURE_FONT_SCALE_LABEL = "禁用调整字号手势"
         const val DISABLE_PB_GESTURE_FONT_SCALE_DESC = "禁用帖子页双指缩放调整字号"
+        const val DISABLE_PB_DOUBLE_CLICK_LIKE_LABEL = "禁用双击点赞"
+        const val DISABLE_PB_DOUBLE_CLICK_LIKE_DESC = "禁用帖子正文、评论和楼中楼的双击点赞手势"
         const val LZL_STYLE_TITLE = "楼中楼样式与排序"
         const val LZL_STYLE_DESC = "选择楼中楼样式与排序"
         const val LZL_STYLE_NEW = "新版"
@@ -447,28 +453,44 @@ object UiText {
         const val PERFORMANCE_OPTIMIZATION_DIALOG_TITLE = "性能优化"
         const val PERFORMANCE_OPTIMIZATION_SAVED = "性能优化配置已保存"
         const val COOKIE_SYNC_DEDUP_LABEL = "Cookie 同步去重"
-        const val COOKIE_SYNC_DEDUP_DESC = "减少创建 WebView 时重复执行的 Cookie 同步。\n* 登录态刷新出现异常时，请关闭本项并重启贴吧"
+        const val COOKIE_SYNC_DEDUP_DESC = "减少创建 WebView 时重复执行的 Cookie 同步\n* 登录态刷新出现异常时，请关闭本项并重启贴吧"
         const val OPTIMIZE_AB_FLAGS_LABEL = "优化宿主 AB 实验策略"
-        const val OPTIMIZE_AB_FLAGS_DESC = "接管宿主部分性能与广告相关 AB 实验开关，减少广告预加载、日志上报和启动冗余任务。\n* 仅覆盖已验证的性能与减广告项，其余实验保持宿主默认"
+        const val OPTIMIZE_AB_FLAGS_DESC = "接管宿主部分性能与广告相关 AB 实验开关，减少广告预加载、日志上报和启动冗余任务\n* 仅覆盖已验证的性能与减广告项，其余实验保持宿主默认"
         const val BLOCK_CLOUD_HOT_UPDATE_LABEL = "禁止云端热更新"
-        const val BLOCK_CLOUD_HOT_UPDATE_DESC = "开启后自动清理已安装的 Titan/PMS 热更新，并截断云控热更通道、阻止补丁加载与 H5 离线包云端更新。\n* 正常情况应保持关闭"
+        const val BLOCK_CLOUD_HOT_UPDATE_DESC = "开启后自动清理已安装的 Titan/PMS 热更新，并截断云控热更通道、阻止补丁加载与 H5 离线包云端更新\n* 正常情况应保持关闭"
         const val PRIVATE_READ_RECEIPT_INVISIBLE_LABEL = "拦截已读检测"
         const val PRIVATE_READ_RECEIPT_INVISIBLE_DESC = "仅在回复后标记对面信息为已读状态"
+        const val IMAGE_MEDIA_LABEL = "图片浏览、保存与上传"
+        const val IMAGE_MEDIA_DESC = "统一管理图片浏览原图、高质量原图查看保存与原图上传隐私保护"
+        const val IMAGE_MEDIA_DIALOG_TITLE = IMAGE_MEDIA_LABEL
+        const val IMAGE_MEDIA_SCOPE_NOTE = "仅作用于帖子、推荐页等，私信聊天界面不生效"
         const val DEFAULT_ORIGINAL_IMAGE_LABEL = "默认查看原图"
         const val DEFAULT_ORIGINAL_IMAGE_DESC = "进入图片预览后自动查看原图"
+        const val PREFER_HIGH_QUALITY_IMAGE_LABEL = "优先查看与保存原图"
+        const val PREFER_HIGH_QUALITY_IMAGE_DESC = "查看原图、保存图片及原生分享时优先获取高质量原图；缩略图与非原图预览保持默认"
+        const val PREFER_ORIGINAL_UPLOAD_LABEL = "优先原图上传"
+        const val PREFER_ORIGINAL_UPLOAD_DESC = "发帖与回复上传图片时尽可能上传服务端允许的最高画质"
+        const val SAFE_UPLOAD_STRIP_METADATA_LABEL = "安全上传"
+        const val SAFE_UPLOAD_STRIP_METADATA_DESC = "上传前移除定位、相机等隐私信息，保留相册原图。无法安全处理时会阻止上传"
+        const val SAFE_UPLOAD_BLOCKED = "无法安全移除图片隐私信息，已阻止上传这张图片"
+        const val SAFE_UPLOAD_UNAVAILABLE = "安全上传不可用，贴吧仍可能发送含定位等隐私信息的图片"
+        const val ORIGINAL_UPLOAD_PAUSED = "安全上传不可用，已暂停优先原图上传。关闭安全上传后将恢复原有选择"
+        const val SAFE_UPLOAD_TURN_OFF = "关闭安全上传"
         const val DEFAULT_LZL_EARLIEST_LABEL = "默认最早排序"
         const val DEFAULT_LZL_EARLIEST_DESC = "关闭时默认热门排序"
         const val DISABLE_AD_SDK_COMPONENTS_LABEL = "阻断广告 SDK 初始化"
-        const val DISABLE_AD_SDK_COMPONENTS_DESC = "阻断某些广告渠道的初始化，减少对应启动和后台资源开销。\n* 对应广告和激励功能不可用\n* 「禁用视频功能」开启时，相关广告渠道也会被停用"
+        const val DISABLE_AD_SDK_COMPONENTS_DESC = "阻断某些广告渠道的初始化，减少对应启动和后台资源开销\n* 对应广告和激励功能不可用\n* 「禁用视频功能」开启时，相关广告渠道也会被停用"
         // 穿山甲、广点通和百度广告
         const val DISABLE_VIDEO_COMPONENTS_LABEL = "禁止视频后台预加载"
-        const val DISABLE_VIDEO_COMPONENTS_DESC = "停止信息流视频预取、播放器预热任务与后台 PCDN 启动。保留真实播放器初始化和手动播放。\n* 首次播放可能等待更久"
+        const val DISABLE_VIDEO_COMPONENTS_DESC = "停止信息流视频预取、播放器预热任务与后台 PCDN 启动。保留真实播放器初始化和手动播放\n* 首次播放可能等待更久"
         const val DISABLE_YY_BACKGROUND_LABEL = "禁止 YY 后台初始化"
-        const val DISABLE_YY_BACKGROUND_DESC = "停止 YY 管理器构造时的播放器准备与直播预加载，关闭插入式直播预览。主动进入直播仍可按需加载。"
+        const val DISABLE_YY_BACKGROUND_DESC = "停止 YY 管理器构造时的播放器准备与直播预加载，关闭插入式直播预览。主动进入直播仍可按需加载"
         const val DISABLE_SWAN_PRELOAD_LABEL = "禁止小程序预加载"
         const val DISABLE_AI_IMAGE_CREATION_LABEL = "禁用图片 AI 创作／加料"
-        const val DISABLE_AI_IMAGE_CREATION_DESC = "隐藏图片 AI 创作入口并阻止其页面打开，减少图片编码、上传和生成轮询。保留普通图片、草稿及其他网页。\n* 会导致某些AI功能无法使用"
-        const val DISABLE_SWAN_PRELOAD_DESC = "阻止小程序预加载调度与预加载服务启动，保留主动打开小程序和公共组件。\n* 首次打开小程序可能等待更久"
+        const val DISABLE_AI_IMAGE_CREATION_DESC = "隐藏图片 AI 创作入口并阻止其页面打开，减少图片编码、上传和生成轮询。保留普通图片、草稿及其他网页\n* 会导致某些AI功能无法使用"
+        const val DISABLE_SWAN_PRELOAD_DESC = "阻止小程序预加载调度与预加载服务启动，保留主动打开小程序和公共组件\n* 首次打开小程序可能等待更久"
+        const val DISABLE_SMALL_APP_PRELOAD_LABEL = "禁止小应用预加载"
+        const val DISABLE_SMALL_APP_PRELOAD_DESC = "阻止冷启动及空闲时预加载通用小应用 WebView，手动进入小应用仍可正常使用\n* 首次手动打开小应用可能等待更久"
         const val OPTIMIZE_PB_SCROLL_POOL_LABEL = "帖子页滚动复用池优化"
         const val OPTIMIZE_PB_SCROLL_POOL_DESC = "修复列表文本控件空池异常并提高评论楼层视图复用上限，降低快速滑动时的卡顿"
 
@@ -502,7 +524,7 @@ object UiText {
         const val DONE_AND_RESTART = "完成并重启"
 
 
-        const val SETTINGS_SAVED = "设置已保存，重启贴吧生效。"
+        const val SETTINGS_SAVED = "设置已保存，重启贴吧生效"
         const val APP_RESTARTING = "正在重启应用"
         const val APP_RESTART_FAILED = "无法自动重启贴吧，请强行停止后重新打开"
         const val SETTINGS_RESTART_SAVE_FAILED = "未能确认设置已保存，未重启，请重试"
@@ -511,9 +533,6 @@ object UiText {
 
         const val SCAN_PREPARING = "准备扫描"
         const val SCAN_RUNNING = "正在解析符号"
-        const val SCAN_CACHE_VERIFY = "校验缓存"
-        const val SCAN_WRITING_CACHE = "写入缓存"
-        const val SCAN_CLEARING = "清理模块数据"
         const val BUTTON_OK = "确认"
         const val BUTTON_CANCEL = "取消"
         const val REMOTE_DIALOG_NEVER_SHOW_AGAIN = "不再提示"
@@ -550,22 +569,32 @@ object UiText {
         const val DIALOG_SCAN_TITLE = "反混淆扫描"
         const val DIALOG_SCAN_ACTION_TITLE = "备份与恢复"
         const val SCAN_ACTION_RESCAN_ONLY = "重新反混淆扫描"
-        const val SCAN_ACTION_CLEAR_DATA_RESTART = "清除模块全部数据（含设置和导出日志）并重启"
+        const val SCAN_ACTION_CLEAR_DATA_RESTART = "重置模块设置、清除缓存并重启（保留帖子副本）"
         const val BACKUP_ACTION = "导出备份"
         const val BACKUP_SETTINGS = "模块设置"
         const val BACKUP_POSTS = "帖子副本"
         const val BACKUP_EXPORT = "导出"
         const val BACKUP_SAVING = "正在导出备份"
         const val BACKUP_SAVED = "所选内容已导出"
-        const val BACKUP_SAVE_FAILED = "备份导出失败；若包含旧版或不完整副本，请先联网打开原帖补齐。未改变本地内容。"
-        const val BACKUP_PRIVACY_NOTICE = "不导出保存账号、凭据、保存时间、使用统计或自定义敏感文本与规则。帖子正文、公开作者资料、原始图片和保存版本会保留；正文链接去除查询参数与片段。"
+        const val BACKUP_SAVE_FAILED = "备份导出失败；若包含旧版或不完整副本，请先联网打开原帖补齐。未改变本地内容"
+        const val BACKUP_SETTINGS_TOO_LARGE = "模块设置超过 2 MiB，请精简自定义规则或文本后重新导出"
+
+        fun backupPrivacyNotice(settings: Boolean, posts: Boolean): String {
+            if (!settings && !posts) return "请选择要导出的内容"
+            return buildString {
+                if (settings) append("模块设置包含自定义规则、文本和屏蔽统计")
+                if (posts) append("帖子副本保留正文、公开作者资料、图片、保存时间和完整链接参数")
+                append("分享前请检查敏感信息")
+            }
+        }
+
         const val RESTORE_ACTION = "恢复备份"
         const val RESTORE_SELECTED = "恢复所选内容"
-        const val RESTORE_ARCHIVE_NOTICE = "帖子副本与已有内容合并，保留已有数据；所选模块设置覆盖对应项并重启贴吧。"
-        const val RESTORE_POSTS_FAILED = "副本恢复未完成；已合并的内容会保留，可以重试。模块设置未应用。"
+        const val RESTORE_ARCHIVE_NOTICE = "帖子副本与已有内容合并，保留已有数据；所选模块设置覆盖对应项并重启贴吧"
+        const val RESTORE_POSTS_FAILED = "副本恢复未完成；已合并的内容会保留，可以重试。模块设置未应用"
         fun restorePosts(count: Int) = "本地帖子副本（$count 个帖子）"
         const val RESTORE_PICKER_FAILED = "无法打开系统文件选择器"
-        const val RESTORE_READ_FAILED = "无法读取模块备份，或备份格式无效。未更改设置。"
+        const val RESTORE_READ_FAILED = "无法读取模块备份，或备份格式无效。未更改设置"
         const val RESTORE_CONFIRM_MESSAGE = "备份会覆盖本机对应的数据，无法识别的配置项将跳过"
         const val RESTORE_CONFIRM_ACTION = "覆盖并重启"
         const val RESTORE_APPLIED = "正在重启并应用"
@@ -574,18 +603,17 @@ object UiText {
         const val RESTORE_REQUEST_PENDING = "恢复请求未能取消，下次启动贴吧时将处理"
 
         fun backupSaved(fileName: String): String = "备份已保存到下载目录：$fileName"
-        const val CLEAR_MODULE_DATA_STARTED = "正在准备清除模块全部数据..."
-        const val CLEAR_MODULE_DATA_RESTARTING = "正在重启并清除模块全部数据"
-        const val CLEAR_MODULE_DATA_COMPLETE = "模块数据已清除，设置已恢复默认"
+        const val CLEAR_MODULE_DATA_STARTED = "正在准备重置模块设置…"
+        const val CLEAR_MODULE_DATA_RESTARTING = "正在重启并清除模块设置和缓存"
+        const val CLEAR_MODULE_DATA_COMPLETE = "模块设置已恢复默认，缓存已清除"
         const val CLEAR_MODULE_DATA_REQUEST_FAILED = "无法保存清理请求，请重试"
-        const val SCAN_CLEARING_USER_DATA = "正在清理模块用户数据..."
-        const val SCAN_RESTART_REQUESTED = "请求重启"
         const val SCAN_COMPLETED = "扫描完成"
         const val SCAN_PARTIALLY_COMPLETED = "部分功能不可用"
         const val SCAN_FAILED = "扫描失败"
         const val SCAN_RESULT_LABEL = "完成"
         const val SCAN_VERSION_LABEL = "贴吧"
         const val SCAN_MODULE_LABEL = "模块"
+        const val SCAN_LOG_COPY_FAILED = "复制日志失败，请重试"
         const val SCAN_LOG_COPIED = "扫描日志已复制"
         const val FIRST_INSTALL_WARNING_TITLE = "警告"
         const val FIRST_INSTALL_WARNING_MESSAGE = "本模块仅供个人学习与技术研究使用，请勿宣传、二次分发、售卖。\n\n在安装使用本模块前应仔细审查源代码，确保已知模块功能、行为并符合预期，开发者不对使用本模块造成的任何后果承担责任。\n\n点击确认代表您已知悉并承担可能带来的后果。"
@@ -632,9 +660,11 @@ object UiText {
         fun withPartialSuffix(label: String): String = "$label$PARTIAL_SUFFIX"
         fun restrictedFeatureConfirmWaiting(seconds: Int): String = "$RESTRICTED_FEATURE_CONFIRM (${seconds}s)"
         fun firstInstallWarningConfirmWaiting(seconds: Int): String = "$BUTTON_OK (${seconds}s)"
-        fun scanUserDataCleared(count: Int): String = "模块用户数据清理完成：$count 项"
-        fun scanUserDataClearFailed(count: Int): String = "模块用户数据清理失败：$count 项"
         fun clearModuleDataPartialFailed(count: Int): String = "模块数据清理存在失败项：$count 项，请重试"
+        const val WARNING_SAVE_FAILED = "未能保存确认状态，请重试"
+        fun scanResult(summary: String) = "$SCAN_RESULT_LABEL  $summary"
+        fun scanEnvironment(json: String) = "$RUNTIME_ENVIRONMENT\n$json"
+        fun integerInput(value: Int) = String.format(java.util.Locale.ROOT, "%d", value)
         fun scanActivity(name: String): String = "界面=$name"
         fun scanProcess(packageName: String): String = "进程包名=$packageName"
         fun scanClassLoader(classLoader: String): String = "类加载器=$classLoader"
@@ -672,11 +702,8 @@ object UiText {
     }
 
     object SymbolResolverToast {
-        const val SCANNING = "正在扫描符号..."
-        const val SCAN_DONE = "符号扫描完成"
         const val CLASSLOADER_UNAVAILABLE = "类加载器不可用"
         const val MANUAL_SCAN_START = "手动扫描开始"
-        const val MANUAL_SCAN_CLEAR_FAILED = "清理模块数据失败，已取消扫描"
         const val MANUAL_SCAN_DONE = "手动扫描完成，重启贴吧生效"
     }
 
@@ -754,7 +781,7 @@ object UiText {
         const val TOAST_UNAVAILABLE = "当前自动签到不可用，请查看模块扫描状态"
         const val TOAST_STORAGE_ERROR = "签到已停止：无法读取或保存进度"
         const val RESULT_TITLE = "自动签到结果"
-        const val NO_RESULTS = "当前账号暂无签到记录，可手动执行一次签到。"
+        const val NO_RESULTS = "当前账号暂无签到记录，可手动执行一次签到"
         const val BUTTON_START = "立即签到"
         const val BUTTON_RETRY = "重新签到"
         const val BUTTON_CLOSE = "关闭"
@@ -763,7 +790,7 @@ object UiText {
         const val SUCCESS_TITLE = "自动签到成功"
         const val TASK_FAILED_TITLE = "自动签到暂未完成"
         const val VIEW_RESULT_HINT = "FA4TB"
-        const val NOTIFICATIONS_OFF_HINT = "系统通知或此通知渠道已关闭；签到结果仍保存在这里。"
+        const val NOTIFICATIONS_OFF_HINT = "系统通知或此通知渠道已关闭；签到结果仍保存在这里"
         const val NO_ERROR_CODE = "无业务错误码"
         const val FAILURE_API = "接口返回失败"
         const val FAILURE_NO_RESPONSE = "未收到接口响应"
@@ -782,6 +809,6 @@ object UiText {
         fun taskFailure(code: String, message: String) = "任务未完成 · 错误码：$code\n$message"
         fun forumFailure(name: String, id: String, code: String, message: String) =
             "${name.ifEmpty { id }} · 错误码：$code\n$message"
-        fun moreFailures(count: Int) = "另有 $count 个失败项，在模块内查看完整结果。"
+        fun moreFailures(count: Int) = "另有 $count 个失败项，在模块内查看完整结果"
     }
 }

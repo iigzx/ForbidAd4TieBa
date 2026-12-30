@@ -5,12 +5,13 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.widget.Toast
+import com.forbidad4tieba.hook.config.ConfigManager
+import com.forbidad4tieba.hook.config.NativeOfflineReaderPreferences
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialTargets
 import com.forbidad4tieba.hook.symbol.model.TiebaProfileNavigation
 import com.forbidad4tieba.hook.ui.ModuleForegroundActivityTracker
 import com.forbidad4tieba.hook.ui.UiText.NativeOfflineTrial as Text
-import java.io.File
 import java.lang.ref.WeakReference
 import java.util.concurrent.ScheduledExecutorService
 
@@ -34,19 +35,11 @@ internal class NativeOfflineArchiveActions(
         val forumName: String,
         val hostStamp: String,
         val canExport: Boolean,
-        val defaultSortType: Int,
-        val savedAt: Long,
         val updatedAt: Long,
         val replyCount: Int,
-        val subfloorCount: Int,
         val mediaCount: Int,
-        val originalCount: Int,
-        val mediaBytes: Long,
-        val portableCoverage: NativeOfflinePortableArchive.Coverage,
-        val occupiedBytes: Long = mediaBytes,
-    ) {
-        val canonical: Boolean get() = hostStamp == NativeOfflinePortableArchive.STORAGE_KEY
-    }
+        val occupiedBytes: Long,
+    )
 
     data class SavedLibrary(val items: List<SavedThreadItem>, val occupiedBytes: Long)
 
@@ -63,16 +56,10 @@ internal class NativeOfflineArchiveActions(
                         title = item.title,
                         forumName = item.forumName,
                         hostStamp = item.hostStamp,
-                        canExport = item.hostStamp == NativeOfflinePortableArchive.STORAGE_KEY && item.portableCoverage.canExport,
-                        defaultSortType = item.defaultSortType,
-                        savedAt = item.savedAt,
+                        canExport = item.portableCoverage.canExport,
                         updatedAt = item.updatedAt,
                         replyCount = item.replyCount,
-                        subfloorCount = item.subfloorCount,
                         mediaCount = item.mediaCount,
-                        originalCount = item.originalCount,
-                        mediaBytes = item.mediaBytes,
-                        portableCoverage = item.portableCoverage,
                         occupiedBytes = item.mediaBytes + item.avatarBytes + item.contentBytes,
                     )
                 }
@@ -102,7 +89,7 @@ internal class NativeOfflineArchiveActions(
     }
 
     /** Explicit backup actions share the ordered archive worker; unselected archives remain unopened. */
-    fun exportBackup(activity: Activity, uri: Uri, settings: Boolean, posts: Boolean, completed: (Result<Unit>) -> Unit) {
+    fun exportBackup(activity: Activity, uri: Uri, settings: ByteArray?, posts: Boolean, completed: (Result<Unit>) -> Unit) {
         val context = activity.applicationContext
         val account = archiveAccount(context)
         if (posts && account == null) {
@@ -111,16 +98,16 @@ internal class NativeOfflineArchiveActions(
         }
         io.execute {
             val result = runCatching {
-                val document = if (settings) com.forbidad4tieba.hook.config.backup.SettingsBackup.snapshot(context).encode() else null
                 val repository = if (posts) repository(context) else null
                 val selected = repository?.let { NativeOfflineArchiveRepository.selectLibrary(it.listThreads(requireNotNull(account))) }.orEmpty()
                 check(selected.all { it.portableCoverage.canExport }) { "Incomplete portable backup" }
                 check(archiveAccount(context) == account) { "Backup account changed" }
                 checkNotNull(context.contentResolver.openOutputStream(uri)).use { output ->
-                    NativeOfflineArchiveBackup.write(output, document, selected.map { it.threadId }, account) { id ->
+                    NativeOfflineArchiveBackup.write(output, settings, selected.map { it.threadId }) { id ->
                         check(archiveAccount(context) == account) { "Backup account changed" }
-                        val item = selected.single { it.threadId == id }
-                        checkNotNull(requireNotNull(repository).readPortableThread(requireNotNull(account), id, item.hostStamp))
+                        checkNotNull(requireNotNull(repository).readPortableThread(
+                            requireNotNull(account), id, NativeOfflinePortableArchive.STORAGE_KEY,
+                        ))
                     }
                 }
             }
@@ -139,7 +126,6 @@ internal class NativeOfflineArchiveActions(
         io.execute {
             val result = runCatching {
                 selection.use {
-                    it.validatePosts()
                     it.restorePosts(repository(context), account) { archiveAccount(context) == account }
                 }
             }
@@ -198,10 +184,12 @@ internal class NativeOfflineArchiveActions(
                 val document = NativeOfflineThreadExporter.portableReader(
                     item.accountId, saved, NativeOfflineArchiveEmoticons.forHost(context), NativeOfflineForumLevelIcons(context)::resolve,
                 )
-                val preferences = File(context.noBackupFilesDir, NativeOfflineReaderPreferences.ROOT)
-                document to NativeOfflineReaderPreferences.read(preferences, item.accountId) { failure ->
+                val font = runCatching {
+                    NativeOfflineReaderPreferences.readFontScalePercent(ConfigManager.getPrefs(context))
+                }.onFailure { failure ->
                     XposedCompat.logW("[$TAG] reading preferences unavailable: ${failure.javaClass.simpleName}")
-                }
+                }.getOrDefault(NativeOfflineReaderPreferences.DEFAULT_FONT_SCALE_PERCENT)
+                document to font
             }
             main.post {
                 val document = loaded.getOrNull()?.first
@@ -213,7 +201,11 @@ internal class NativeOfflineArchiveActions(
                 runCatching {
                     val (document, font) = loaded.getOrThrow()
                     NativeOfflinePortableReader.show(source, document, isCurrent, io, profileNavigation(), font,
-                        saveFont = { percent -> NativeOfflineReaderPreferences.write(File(context.noBackupFilesDir, NativeOfflineReaderPreferences.ROOT), item.accountId, percent) }) {
+                        saveFont = { percent ->
+                            check(NativeOfflineReaderPreferences.writeFontScalePercent(ConfigManager.getPrefs(context), percent)) {
+                                "Unable to save reader font preference"
+                            }
+                        }) {
                         toast(source, Text.PORTABLE_FAILED)
                     }
                 }.onFailure { document?.close(); report(source, Text.PORTABLE_FAILED, it) }

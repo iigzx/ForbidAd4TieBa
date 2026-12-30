@@ -37,6 +37,7 @@ data class SettingsSnapshot(
     val isOpenWebLinkInSystemBrowserEnabled: Boolean,
     val isAutoRefreshDisabled: Boolean,
     val isPbGestureFontScaleDisabled: Boolean,
+    val isPbDoubleClickLikeDisabled: Boolean,
     val isAutoLoadMoreEnabled: Boolean,
     val isFreeCopyEnabled: Boolean,
     val isFreeCopyPostBodyEnabled: Boolean,
@@ -58,6 +59,7 @@ data class SettingsSnapshot(
     val isVideoPreloadDisabled: Boolean,
     val isYyBackgroundDisabled: Boolean,
     val isSwanPreloadDisabled: Boolean,
+    val isSmallAppPreloadDisabled: Boolean,
     val isAiImageCreationDisabled: Boolean,
     val isPerformanceOptimizationEnabled: Boolean,
     val isCookieSyncDedupEnabled: Boolean,
@@ -95,6 +97,11 @@ data class SettingsSnapshot(
     val isPbScrollPoolOptimized: Boolean,
     val isPostContentKeywordFilterEnabled: Boolean,
     val postContentKeywordList: KeywordRules,
+    val isImageMediaEnabled: Boolean,
+    val isDefaultOriginalImageEnabled: Boolean,
+    val isPreferHighQualityImageEnabled: Boolean,
+    val isPreferOriginalUploadEnabled: Boolean,
+    val isSafeUploadStripMetadataEnabled: Boolean,
 ) {
     companion object {
         /** Pre-initialization state; evaluated snapshots must supply every field explicitly. */
@@ -135,6 +142,7 @@ data class SettingsSnapshot(
             isOpenWebLinkInSystemBrowserEnabled = false,
             isAutoRefreshDisabled = false,
             isPbGestureFontScaleDisabled = false,
+            isPbDoubleClickLikeDisabled = false,
             isAutoLoadMoreEnabled = false,
             isFreeCopyEnabled = false,
             isFreeCopyPostBodyEnabled = false,
@@ -156,6 +164,7 @@ data class SettingsSnapshot(
             isVideoPreloadDisabled = false,
             isYyBackgroundDisabled = false,
             isSwanPreloadDisabled = false,
+            isSmallAppPreloadDisabled = false,
             isAiImageCreationDisabled = false,
             isPerformanceOptimizationEnabled = false,
             isCookieSyncDedupEnabled = false,
@@ -193,6 +202,11 @@ data class SettingsSnapshot(
             isPbSimilarRecommendFilterEnabled = false,
             isPbFloorDecorationsDisabled = false,
             isPbScrollPoolOptimized = false,
+            isImageMediaEnabled = false,
+            isDefaultOriginalImageEnabled = false,
+            isPreferHighQualityImageEnabled = false,
+            isPreferOriginalUploadEnabled = false,
+            isSafeUploadStripMetadataEnabled = false,
         )
     }
 

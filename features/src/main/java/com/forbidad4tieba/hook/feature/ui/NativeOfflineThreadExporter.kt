@@ -19,10 +19,9 @@ internal object NativeOfflineThreadExporter {
     ) {
         val source = checkNotNull(repository.readPortableThread(accountId, threadId, hostStamp)) { "Portable archive unavailable" }
         check(source.content.coverage.canExport) { "Portable archive incomplete" }
-        val saved = source.copy(content = NativeOfflineExportPrivacy.content(source.content))
-        val archive = projectPortable(accountId, saved, emoticons)
-        val transfer = NativeOfflineArchiveTransfer.export(saved, accountId)
-        NativeOfflineThreadExportArchive.write(archive, openOutput(), accountId, transfer)
+        val archive = projectPortable(accountId, source, emoticons)
+        val transfer = NativeOfflineArchiveTransfer.export(source)
+        NativeOfflineThreadExportArchive.write(archive, openOutput(), transfer)
     }
 
     fun projectPortable(
@@ -189,13 +188,18 @@ internal object NativeOfflineThreadExporter {
         val key = media.key.takeIf(keyPattern::matches) ?: return null
         val full = media.gallery ?: media.beforeOriginal ?: media.fullFile
         val filePath = assetPath(directory, key, full) ?: return null
+        val sourceUrl = NativeOfflineArchiveMedia.normalizeSourceUrl(media.sourceUrl)
         val preview = media.inlineFile.takeIf { it.canonicalFile != full.canonicalFile }?.let { file ->
-            assetPath("previews", key, file)?.let { path -> NativeOfflineThreadExportArchive.Asset(path, file) }
+            assetPath("previews", key, file)?.let { path ->
+                NativeOfflineThreadExportArchive.Asset(path, file, sourceUrl = sourceUrl)
+            }
         }
         val original = media.file.takeIf { media.original }?.let { file ->
-            assetPath("originals", key, file)?.let { path -> NativeOfflineThreadExportArchive.Asset(path, file) }
+            assetPath("originals", key, file)?.let { path ->
+                NativeOfflineThreadExportArchive.Asset(path, file, sourceUrl = sourceUrl)
+            }
         }
-        return NativeOfflineThreadExportArchive.Asset(filePath, full, preview, original)
+        return NativeOfflineThreadExportArchive.Asset(filePath, full, preview, original, sourceUrl = sourceUrl)
     }
 
     private fun assetPath(directory: String, key: String, file: java.io.File): String? {

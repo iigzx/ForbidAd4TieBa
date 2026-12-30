@@ -53,6 +53,12 @@ internal object EffectiveSettingsPolicy {
         val freeCopyEnabled = featureBoolean(FreeCopyPreferences.ENABLE_FREE_COPY)
         fun freeCopyChildBoolean(setting: BooleanPreference): Boolean =
             freeCopyEnabled && featureBoolean(setting)
+        val imageMediaEnabled = ImageMediaPreferences.isMasterConfigured(p) &&
+            capabilities.isAvailable(ImageMediaPreferences.ENABLE_IMAGE_MEDIA.key)
+        fun imageMediaChildBoolean(setting: BooleanPreference): Boolean =
+            imageMediaEnabled && featureBoolean(setting)
+        val safetyRequested = imageMediaEnabled && ImageMediaPreferences.SAFE_UPLOAD_STRIP_METADATA.read(p)
+        val safetyEnabled = safetyRequested && capabilities.isAvailable(ImageMediaPreferences.KEY_SAFE_UPLOAD_STRIP_METADATA)
         val freeCopyPostModes = normalizeFreeCopyPostModes(
             postButtonEnabled = freeCopyChildBoolean(FreeCopyPreferences.FREE_COPY_POST_BODY),
             longPressEnabled = freeCopyChildBoolean(FreeCopyPreferences.FREE_COPY_POST_LONG_PRESS),
@@ -179,6 +185,7 @@ internal object EffectiveSettingsPolicy {
             isOpenWebLinkInSystemBrowserEnabled = featureBoolean(ExtensionPreferences.OPEN_WEB_LINK_IN_SYSTEM_BROWSER),
             isAutoRefreshDisabled = featureBoolean(ExtensionPreferences.DISABLE_AUTO_REFRESH),
             isPbGestureFontScaleDisabled = featureBoolean(ExtensionPreferences.DISABLE_PB_GESTURE_FONT_SCALE),
+            isPbDoubleClickLikeDisabled = featureBoolean(ExtensionPreferences.DISABLE_PB_DOUBLE_CLICK_LIKE),
             lzlStyle = lzlStyle,
             isDefaultLzlEarliestEnabled = lzlStyle == LzlStyle.OLD && featureBoolean(LzlStylePreferences.DEFAULT_EARLIEST),
             lzlFontScalePercent = lzlFontScalePercent,
@@ -214,6 +221,7 @@ internal object EffectiveSettingsPolicy {
             isVideoPreloadDisabled = performanceChildBoolean(PerformancePreferences.DISABLE_VIDEO_COMPONENTS),
             isYyBackgroundDisabled = performanceChildBoolean(PerformancePreferences.DISABLE_YY_BACKGROUND),
             isSwanPreloadDisabled = performanceChildBoolean(PerformancePreferences.DISABLE_SWAN_PRELOAD),
+            isSmallAppPreloadDisabled = performanceChildBoolean(PerformancePreferences.DISABLE_SMALL_APP_PRELOAD),
             isAiImageCreationDisabled = performanceChildBoolean(PerformancePreferences.DISABLE_AI_IMAGE_CREATION),
             isPerformanceOptimizationEnabled = performanceOptimizationEnabled,
             isCookieSyncDedupEnabled = performanceChildBoolean(PerformancePreferences.COOKIE_SYNC_DEDUP),
@@ -280,6 +288,12 @@ internal object EffectiveSettingsPolicy {
             isPbFloorDecorationsDisabled = featureBoolean(ExtensionPreferences.DISABLE_PB_FLOOR_DECORATIONS) ||
                 performanceChildBoolean(PerformancePreferences.DISABLE_PB_FLOOR_DECORATIONS),
             isPbScrollPoolOptimized = performanceChildBoolean(PerformancePreferences.OPTIMIZE_PB_SCROLL_POOL),
+            isImageMediaEnabled = imageMediaEnabled,
+            isDefaultOriginalImageEnabled = imageMediaChildBoolean(ImageMediaPreferences.DEFAULT_ORIGINAL_IMAGE),
+            isPreferHighQualityImageEnabled = imageMediaChildBoolean(ImageMediaPreferences.PREFER_HIGH_QUALITY_IMAGE),
+            isPreferOriginalUploadEnabled = imageMediaChildBoolean(ImageMediaPreferences.PREFER_ORIGINAL_UPLOAD) &&
+                (!safetyRequested || safetyEnabled),
+            isSafeUploadStripMetadataEnabled = safetyEnabled,
         )
         return SettingsEvaluation(snapshot, normalizedBottomTabs)
     }

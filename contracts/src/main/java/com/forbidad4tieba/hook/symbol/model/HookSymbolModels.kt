@@ -56,8 +56,10 @@ object HookFeatureKey {
     const val DISABLE_VIDEO_COMPONENTS = "disable_video_components"
     const val DISABLE_YY_BACKGROUND = "disable_yy_background"
     const val DISABLE_SWAN_PRELOAD = "disable_swan_preload"
+    const val DISABLE_SMALL_APP_PRELOAD = "disable_small_app_preload"
     const val OPTIMIZE_PB_SCROLL_POOL = "optimize_pb_scroll_pool"
     const val DISABLE_PB_GESTURE_FONT_SCALE = "disable_pb_gesture_font_scale"
+    const val DISABLE_PB_DOUBLE_CLICK_LIKE = "disable_pb_double_click_like"
     const val DISABLE_FORUM_NATIVE_TOP_SHIFT = "disable_forum_native_top_shift"
     const val FREE_COPY = "enable_free_copy"
     const val FREE_COPY_POST_BODY = "free_copy_post_body"
@@ -65,7 +67,11 @@ object HookFeatureKey {
     const val FREE_COPY_COMMENT_INJECTION = "free_copy_comment_injection"
     const val FREE_COPY_COMMENT_DIALOG = "free_copy_comment_dialog"
     const val DEFAULT_NOTIFY_TAB = "default_notify_tab"
+    const val IMAGE_MEDIA = "enable_image_media"
     const val DEFAULT_ORIGINAL_IMAGE = "enable_default_original_image"
+    const val PREFER_HIGH_QUALITY_IMAGE = "prefer_high_quality_image"
+    const val PREFER_ORIGINAL_UPLOAD = "prefer_original_upload"
+    const val SAFE_UPLOAD_STRIP_METADATA = "safe_upload_strip_metadata"
     const val DEFAULT_LZL_EARLIEST = "default_lzl_earliest"
     const val LZL_STYLE = "enable_lzl_style"
     const val LZL_FONT_SCALE = "lzl_font_scale"
@@ -116,8 +122,10 @@ object HookFeatureKey {
         DISABLE_VIDEO_COMPONENTS,
         DISABLE_YY_BACKGROUND,
         DISABLE_SWAN_PRELOAD,
+        DISABLE_SMALL_APP_PRELOAD,
         OPTIMIZE_PB_SCROLL_POOL,
         DISABLE_PB_GESTURE_FONT_SCALE,
+        DISABLE_PB_DOUBLE_CLICK_LIKE,
         DISABLE_FORUM_NATIVE_TOP_SHIFT,
         FREE_COPY,
         FREE_COPY_POST_BODY,
@@ -125,7 +133,11 @@ object HookFeatureKey {
         FREE_COPY_COMMENT_INJECTION,
         FREE_COPY_COMMENT_DIALOG,
         DEFAULT_NOTIFY_TAB,
+        IMAGE_MEDIA,
         DEFAULT_ORIGINAL_IMAGE,
+        PREFER_HIGH_QUALITY_IMAGE,
+        PREFER_ORIGINAL_UPLOAD,
+        SAFE_UPLOAD_STRIP_METADATA,
         DEFAULT_LZL_EARLIEST,
         LZL_STYLE,
         LZL_FONT_SCALE,

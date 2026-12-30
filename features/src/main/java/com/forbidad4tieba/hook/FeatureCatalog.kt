@@ -40,6 +40,8 @@ import com.forbidad4tieba.hook.feature.ui.NativeOfflineTrialViewerFeature
 import com.forbidad4tieba.hook.feature.ui.CommentAvatarDirectProfileFeature
 import com.forbidad4tieba.hook.feature.ui.CommentAvatarDirectProfileHook
 import com.forbidad4tieba.hook.feature.ui.DefaultOriginalImageFeature
+import com.forbidad4tieba.hook.feature.ui.HighQualityImageFeature
+import com.forbidad4tieba.hook.feature.ui.ImageUploadFeature
 import com.forbidad4tieba.hook.feature.ui.DefaultLzlEarliestFeature
 import com.forbidad4tieba.hook.feature.ui.LzlFontScaleFeature
 import com.forbidad4tieba.hook.feature.ui.LzlStyleFeature
@@ -68,6 +70,7 @@ import com.forbidad4tieba.hook.feature.ui.PbTopEnterBarBlockFeature
 import com.forbidad4tieba.hook.feature.ui.PbFloorDecorationsFeature
 import com.forbidad4tieba.hook.feature.ui.PbCommentAutoLoadFeature
 import com.forbidad4tieba.hook.feature.ui.PbDisableGestureFontScaleFeature
+import com.forbidad4tieba.hook.feature.web.PbDisableDoubleClickLikeFeature
 import com.forbidad4tieba.hook.feature.ui.PbLikeAutoReplyFeature
 import com.forbidad4tieba.hook.feature.ui.UpgradePopWindowBlockFeature
 import com.forbidad4tieba.hook.feature.ui.SystemSplashFeature
@@ -84,6 +87,7 @@ import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.ui.SettingsMenuFeature
 import com.forbidad4tieba.hook.feature.perf.YyBackgroundFeature
 import com.forbidad4tieba.hook.feature.perf.SwanPreloadFeature
+import com.forbidad4tieba.hook.feature.perf.SmallAppPreloadFeature
 import com.forbidad4tieba.hook.feature.perf.AiImageCreationFeature
 
 /** Explicit registration order is the only composition policy here. */
@@ -114,6 +118,7 @@ internal object FeatureCatalog {
         VideoComponentsFeature,
         YyBackgroundFeature,
         SwanPreloadFeature,
+        SmallAppPreloadFeature,
         AiImageCreationFeature,
         CloudDialogFeature,
         HelpCenterFooterBlockFeature,
@@ -123,6 +128,8 @@ internal object FeatureCatalog {
         FollowedTabWebFeature,
         ImageViewerNativeShareFeature,
         DefaultOriginalImageFeature,
+        HighQualityImageFeature,
+        ImageUploadFeature,
         NativeOfflineTrialViewerFeature,
         DefaultLzlEarliestFeature,
         LzlStyleFeature,
@@ -158,6 +165,7 @@ internal object FeatureCatalog {
         AutoLoadMoreFeature,
         PbCommentAutoLoadFeature,
         PbDisableGestureFontScaleFeature,
+        PbDisableDoubleClickLikeFeature,
         PbLikeAutoReplyFeature,
         InputMemeBarBlockFeature,
         MsgTabDefaultNotifyFeature,

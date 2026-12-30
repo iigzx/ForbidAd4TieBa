@@ -1,8 +1,8 @@
 package com.forbidad4tieba.hook.feature.ui
 
 import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialTargets
+import com.forbidad4tieba.hook.symbol.model.alternateOfflineImageKey
 import com.forbidad4tieba.hook.core.XposedCompat
-import com.forbidad4tieba.hook.ui.TiebaAccountIdentity
 import com.forbidad4tieba.hook.utils.toLowerHex
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -29,20 +29,20 @@ internal object NativeOfflineArchiveTransfer {
 
     data class Export(val model: String, val paths: Map<File, String>)
 
-    fun export(saved: NativeOfflineArchiveRepository.LoadedPortableThread, accountId: String): Export {
-        val accountIdSha256 = TiebaAccountIdentity.accountIdSha256(accountId)
-        val content = NativeOfflineExportPrivacy.content(saved.content)
+    fun export(saved: NativeOfflineArchiveRepository.LoadedPortableThread): Export {
+        val content = saved.content
         val paths = LinkedHashMap<File, String>()
         fun path(file: File): String = paths.getOrPut(file) { "$BLOB_PREFIX${digest(file)}.${file.extension.lowercase()}" }
         val model = JSONObject().apply {
             put("format", FORMAT)
             put("version", VERSION)
-            put("accountIdSha256", accountIdSha256)
             put("threadId", saved.thread.threadId)
             put("title", saved.thread.title)
             put("forum", saved.thread.forumName)
-            saved.thread.firstSaveInfo?.let { put("firstSaveInfo", NativeOfflineExportPrivacy.environment(it)) }
-            saved.thread.lastSaveInfo?.let { put("lastSaveInfo", NativeOfflineExportPrivacy.environment(it)) }
+            put("savedAt", saved.thread.savedAt)
+            put("updatedAt", saved.thread.updatedAt)
+            saved.thread.firstSaveInfo?.let { put("firstSaveInfo", it.toJson()) }
+            saved.thread.lastSaveInfo?.let { put("lastSaveInfo", it.toJson()) }
             put("sort", saved.thread.defaultSortType)
             put("posts", JSONArray(content.posts.map { post ->
                 JSONObject(NativeOfflinePortableArchive.encodePost(post))
@@ -63,6 +63,7 @@ internal object NativeOfflineArchiveTransfer {
                     val inline = media.preview ?: media.file.takeIf { !media.original && it != media.gallery }
                     inline?.let { put("inline", path(it)) }
                     media.gallery?.let { put("gallery", path(it)) }
+                    NativeOfflineArchiveMedia.normalizeSourceUrl(media.sourceUrl)?.let { put("url", it) }
                 }
             }))
             put("avatars", JSONArray(saved.avatars.map { avatar -> JSONArray(listOf(avatar.key, path(avatar.file))) }))
@@ -146,17 +147,24 @@ internal object NativeOfflineArchiveTransfer {
         require(model.opt("format") == FORMAT && model.opt("version") == VERSION)
         val threadId = model.getString("threadId").also { require(identifier.matches(it)) }
         val now = System.currentTimeMillis()
+        fun optionalTimestamp(key: String): Long? = if (!model.has(key)) null else {
+            strictTimestamp(model.get(key)).coerceAtMost(now)
+        }
         fun environment(key: String): NativeOfflineArchiveSaveInfo? = if (model.has(key)) {
             val info = JSONObject(model.getJSONObject(key).toString())
             if (!info.has("savedAt")) info.put("savedAt", 0L)
-            NativeOfflineArchiveSaveInfo.fromJson(info)
+            NativeOfflineArchiveSaveInfo.fromJson(info).let { parsed ->
+                parsed.copy(savedAt = parsed.savedAt.coerceAtMost(now))
+            }
         } else null
+        val savedAt = optionalTimestamp("savedAt") ?: now
+        val updatedAt = maxOf(savedAt, optionalTimestamp("updatedAt") ?: savedAt)
         val firstSaveInfo = environment("firstSaveInfo")
         val lastSaveInfo = environment("lastSaveInfo")
         val header = NativeOfflineArchiveDb.ThreadHeaderWrite(
             model.getString("title"), model.getString("forum"), 0, NativeOfflinePortableArchive.STORAGE_KEY, byteArrayOf(),
             defaultSortType = model.getInt("sort").also { require(it in 0..2) },
-            savedAt = model.optLong("savedAt", now).takeIf { it > 0L }?.coerceAtMost(now) ?: now,
+            savedAt = savedAt,
         )
         val postIds = HashSet<Long>()
         val posts = model.getJSONArray("posts").mapRows { index, rows ->
@@ -210,7 +218,14 @@ internal object NativeOfflineArchiveTransfer {
             val gallery = asset("gallery")
             val original = asset("original")
             require(inline != null || gallery != null || original != null)
-            ArchiveImage(key, inline, gallery, original)
+            val sourceUrl = if (row.has("url") && !row.isNull("url")) {
+                val rawUrl = row.get("url") as? String ?: throw IllegalArgumentException("Invalid archive media url")
+                NativeOfflineArchiveMedia.normalizeSourceUrl(rawUrl)
+                    ?: throw IllegalArgumentException("Invalid archive media url")
+            } else {
+                null
+            }
+            ArchiveImage(key, inline, gallery, original, sourceUrl)
         }
         val avatarKeys = HashSet<String>()
         val avatars = model.getJSONArray("avatars").mapRows { index, rows ->
@@ -219,18 +234,40 @@ internal object NativeOfflineArchiveTransfer {
             key to blobs.getValue(row.getString(1)).also { require(it.length() <= NativeOfflineArchiveMedia.MAX_SINGLE_AVATAR_BYTES) }
         }
         return ImportPlan(threadId, NativeOfflineArchiveDb.BatchWrite(
-            threadHeader = header, posts = posts, subposts = subposts, hotPages = ranks, subfloorHotPages = subfloorRanks, updatedAt = now,
+            threadHeader = header, posts = posts, subposts = subposts, hotPages = ranks, subfloorHotPages = subfloorRanks, updatedAt = updatedAt,
             firstSaveInfo = firstSaveInfo, lastSaveInfo = lastSaveInfo,
         ), media, avatars)
     }
 
     internal fun apply(repository: NativeOfflineArchiveRepository, accountId: String, plan: ImportPlan, isCurrent: () -> Boolean) {
         check(isCurrent()) { "Import account changed" }
+        val aliases = HashMap<String, String>()
+        if (plan.images.isNotEmpty()) {
+            val local = repository.readThreadState(accountId, plan.threadId, NativeOfflinePortableArchive.STORAGE_KEY,
+                includePostMetadata = false).mediaStates
+            val incoming = plan.images.mapTo(HashSet()) { it.key }
+            for (record in local.values) {
+                val other = alternateOfflineImageKey(record.sourceUrl ?: continue, record.key) ?: continue
+                if (other in incoming && other !in local && record.key !in incoming) aliases[other] = record.key
+            }
+            for (image in plan.images) {
+                val other = alternateOfflineImageKey(image.sourceUrl ?: continue, image.key) ?: continue
+                if (other in local && image.key !in local && other !in incoming) aliases[image.key] = other
+            }
+        }
         val newFiles = ArrayList<File>()
         try {
             val stagedMedia = plan.images.map { image ->
                 check(isCurrent()) { "Import account changed" }
-                repository.stageImportedImage(accountId, image.key, image.inline, image.gallery, image.original, newFiles)
+                repository.stageImportedImage(
+                    accountId = accountId,
+                    key = aliases[image.key] ?: image.key,
+                    inline = image.inline,
+                    gallery = image.gallery,
+                    original = image.original,
+                    newFiles = newFiles,
+                    sourceUrl = image.sourceUrl,
+                )
             }
             val stagedAvatars = plan.avatars.map { (key, file) ->
                 check(isCurrent()) { "Import account changed" }
@@ -240,9 +277,9 @@ internal object NativeOfflineArchiveTransfer {
             repository.applyPortableBatch(accountId, plan.threadId, plan.batch.copy(
                 media = stagedMedia, threadMediaKeys = stagedMedia.map { it.key },
                 avatars = stagedAvatars, threadAvatarKeys = stagedAvatars.map { it.key },
-            ), importing = true)
+            ), importing = true, imageKeyAliases = aliases)
         } catch (failure: Throwable) {
-            runCatching { repository.discardImportedFiles(accountId, newFiles, plan.images.map { it.key }, plan.avatars.map { it.first }) }
+            runCatching { repository.discardImportedFiles(accountId, newFiles, plan.images.map { aliases[it.key] ?: it.key }, plan.avatars.map { it.first }) }
                 .onFailure {
                     failure.addSuppressed(it)
                     XposedCompat.logW("[NativeOfflineArchiveTransfer] import cleanup failed: ${it.javaClass.simpleName}")
@@ -251,7 +288,13 @@ internal object NativeOfflineArchiveTransfer {
         }
     }
 
-    internal data class ArchiveImage(val key: String, val inline: File?, val gallery: File?, val original: File?)
+    internal data class ArchiveImage(
+        val key: String,
+        val inline: File?,
+        val gallery: File?,
+        val original: File?,
+        val sourceUrl: String? = null,
+    )
 
     private inline fun <Value> JSONArray.mapRows(read: (Int, JSONArray) -> Value): List<Value> =
         List(length()) { index -> read(index, this) }
@@ -263,6 +306,12 @@ internal object NativeOfflineArchiveTransfer {
         is Long -> value
         else -> error("Invalid archive identity")
     }.also { require(it > 0L) }
+
+    private fun strictTimestamp(value: Any): Long = when (value) {
+        is Int -> value.toLong()
+        is Long -> value
+        else -> throw IllegalArgumentException("Invalid archive timestamp")
+    }.also { require(it > 0L) { "Invalid archive timestamp" } }
 
     private fun isImage(file: File): Boolean = file.inputStream().use {
         val header = ByteArray(16)

@@ -37,11 +37,11 @@ object HookSymbolResolver {
     private const val KEY_SYMBOL_VERIFIED_FP = HookSymbolCacheKeys.VERIFIED_FP
     // Update these target version bounds when adapting a new Tieba release.
 
-    const val TARGET_TIEBA_VERSION_NAME = "22.15.5.0"
+    const val TARGET_TIEBA_VERSION_NAME = "23.0.1.0"
 
-    private const val MIN_TIEBA_VERSION_CODE = 370083072L
+    private const val MIN_TIEBA_VERSION_CODE = 385876224L
 
-    private const val MAX_TIEBA_VERSION_CODE = 370083072L
+    private const val MAX_TIEBA_VERSION_CODE = 385876224L
 
     private const val VERSION_TYPE_META_NAME = "versionType"
 
@@ -67,7 +67,7 @@ object HookSymbolResolver {
         com.forbidad4tieba.hook.symbol.dexkit.DexKitBridgeProvider.prepareTranslatedRuntime()
 
     fun featureStatusMap(symbols: HookSymbols?): Map<String, HookFeatureStatus> {
-        return HookFeatureStatusDeriver.derive(symbols ?: HookSymbols.unsupported())
+        return (symbols ?: HookSymbols.unsupported()).featureStatuses
     }
 
     fun isScanVersionCheckFailed(symbols: HookSymbols?): Boolean {
@@ -83,7 +83,7 @@ object HookSymbolResolver {
     }
 
     fun formatUnavailableHookPointStatusLines(symbols: HookSymbols?): List<String> {
-        return collectHookPointStatuses(symbols)
+        return HookSymbolStatusFormatter.collectHookPointStatuses(symbols)
             .filter(HookPointStatus::isUnavailable)
             .map(HookPointStatus::formatLine)
     }
@@ -100,61 +100,24 @@ object HookSymbolResolver {
         )
     }
 
-    fun formatHookPointStatusLines(symbols: HookSymbols?): List<String> {
-        return collectHookPointStatuses(symbols).map(HookPointStatus::formatLine)
-    }
+    fun formatHookPointStatusLines(symbols: HookSymbols?): List<String> =
+        HookSymbolStatusFormatter.formatHookPointStatusLines(symbols)
 
-    private fun collectHookPointStatuses(symbols: HookSymbols?): List<HookPointStatus> {
-        return HookSymbolStatusFormatter.collectHookPointStatuses(
-            symbols = symbols,
-        )
-    }
-
-    fun resolve(
+    fun rescan(
         context: Context,
         cl: ClassLoader,
-        forceRescan: Boolean,
         logger: ScanLogger? = null,
     ): HookSymbols {
         val startedAt = System.currentTimeMillis()
         val appCtx = context.applicationContext ?: context
         val fingerprint = buildFingerprint(appCtx)
         val prefs = appCtx.getSharedPreferences(HookSymbolCacheKeys.PREFS_NAME, Context.MODE_PRIVATE)
-        HookSymbolScanDiagnostics.log(logger, "resolve start, forceRescan=$forceRescan")
+        HookSymbolScanDiagnostics.log(logger, "rescan start")
         HookSymbolScanDiagnostics.log(logger, "fingerprint=$fingerprint")
         HookSymbolScanDiagnostics.log(logger, "thread=${Thread.currentThread().name}")
         HookSymbolScanDiagnostics.log(logger, "classLoader=${cl.javaClass.name}@${System.identityHashCode(cl)}")
         HookSymbolScanDiagnostics.log(logger, "app=${describeAppMeta(appCtx)}")
         ensureCacheForModuleVersion(appCtx, prefs, logger)
-
-        val memorySymbols = memoryCache.getIfFingerprint(fingerprint)
-        if (!forceRescan && memorySymbols != null) {
-            HookSymbolScanDiagnostics.log(logger, "memory cache hit: source=${memorySymbols.source}")
-            if (HookSymbolCachePolicy.isUsable(memorySymbols)) {
-                return memorySymbols
-            }
-            HookSymbolScanDiagnostics.log(logger, "memory cache unusable, rescan required")
-        }
-
-        if (!forceRescan) {
-            val cacheFp = prefs.getString(KEY_SYMBOL_FP, null)
-            val cached = HookSymbolCachePolicy.decodeIfFingerprint(cacheFp, fingerprint) {
-                prefs.getString(KEY_SYMBOL_JSON, null)
-            }
-            HookSymbolScanDiagnostics.log(logger, "disk cache fp match=${cacheFp == fingerprint}, cached=${cached != null}")
-            if (cacheFp == fingerprint && cached != null) {
-                val accepted = acceptCachedSymbolsIfUsable(cached, cl, fingerprint, prefs, logger, "disk cache")
-                if (accepted != null) {
-                    HookSymbolScanDiagnostics.log(logger, "disk cache usable: source=${accepted.source}")
-                    if (logger != null) {
-                        HookSymbolScanDiagnostics.log(logger, "cache symbols: \n${describeSymbols(appCtx, accepted)}")
-                    }
-                    memoryCache.put(fingerprint, accepted)
-                    return accepted
-                }
-                HookSymbolScanDiagnostics.log(logger, "disk cache unusable, rescan required")
-            }
-        }
 
         HookSymbolScanDiagnostics.log(logger, "scan begin")
 
@@ -163,11 +126,10 @@ object HookSymbolResolver {
         } catch (t: Throwable) {
             val scanErrors = ArrayList<String>(1)
             logScanException(logger, "Scan", scanErrors, t)
-            val unsupported = HookSymbols.unsupported(
+            HookSymbols.unsupported(
                 createdAt = System.currentTimeMillis(),
                 scanErrors = scanErrors,
             )
-            unsupported
         }
         HookSymbolScanDiagnostics.log(logger, "scan done: source=${scanned.source}")
         HookSymbolScanDiagnostics.log(
@@ -212,7 +174,10 @@ object HookSymbolResolver {
         val memorySymbols = memoryCache.getIfFingerprint(fingerprint)
         if (memorySymbols != null) {
             HookSymbolScanDiagnostics.log(logger, "memory cache candidate: source=${memorySymbols.source}")
-            if (HookSymbolCachePolicy.isUsable(memorySymbols)) return memorySymbols
+            // A startup hit may have used only the lightweight check. Honor later full requests.
+            if (HookSymbolCachePolicy.isUsable(memorySymbols)) {
+                return acceptCachedSymbolsIfUsable(memorySymbols, cl, fingerprint, prefs, logger, "memory cache", verifyFull)
+            }
         }
 
         val cacheFp = prefs.getString(KEY_SYMBOL_FP, null)
@@ -220,7 +185,7 @@ object HookSymbolResolver {
             prefs.getString(KEY_SYMBOL_JSON, null)
         }
         HookSymbolScanDiagnostics.log(logger, "disk cache candidate: fpMatch=${cacheFp == fingerprint}, exists=${cached != null}")
-        if (cacheFp == fingerprint && cached != null) {
+        if (cached != null) {
             val accepted = acceptCachedSymbolsIfUsable(
                 symbols = cached,
                 cl = cl,
@@ -295,9 +260,11 @@ object HookSymbolResolver {
         return symbols
     }
 
-    private inline fun <T> withScanContext(cl: ClassLoader, sourcePaths: List<String>, block: () -> T): T {
+    private inline fun <T> withScanContext(
+        app: Context, cl: ClassLoader, sourcePaths: List<String>, block: () -> T,
+    ): T {
         val previous = HookSymbolScanSession.get()
-        val context = HookSymbolScanContext(cl, sourcePaths)
+        val context = HookSymbolScanContext(cl, sourcePaths, app)
         HookSymbolScanSession.set(context)
         return try {
             block()
@@ -309,7 +276,7 @@ object HookSymbolResolver {
 
     private fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?): HookSymbols {
         val sourcePaths = ScanDexQueries.sourcePaths(context)
-        return withScanContext(cl, sourcePaths) {
+        return withScanContext(context, cl, sourcePaths) {
             scanInternal(context, cl, sourcePaths, logger)
         }
     }

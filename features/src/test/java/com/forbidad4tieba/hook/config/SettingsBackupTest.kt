@@ -11,34 +11,41 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsBackupTest {
-    @Test fun sensitiveTextRulesAndDynamicTabHashesAreExcludedFromNewExports() {
-        val sensitive = listOf(ReplyPreferences.PB_LIKE_AUTO_REPLY_TEXT, PostFilterPreferences.FILTER_POST_USER_ID_LIST,
-            PostFilterPreferences.FILTER_POST_FORUM_KEYWORD_LIST, PostFilterPreferences.FILTER_POST_MODEL_SCORE_THRESHOLDS,
-            PostFilterPreferences.FILTER_POST_MODEL_SCORE_AUTO_PERCENTILES, TabPreferences.HOME_TOP_TAB_FIXED_SELECTION_JSON)
-        val stored = sensitive.associate { it.key to "personal-marker" }.toMutableMap()
-        stored[TabPreferences.HOME_TOP_TAB_DISABLED_KEYS.key] = "private-dynamic-marker"
-        val encoded = SettingsBackupDocument(BackupPreferences.collect(UserSettings(stored)), null).encode()
-        sensitive.forEach { assertFalse(encoded.contains(it.key)) }
-        assertFalse(encoded.contains("personal-marker"))
-        assertFalse(encoded.contains("private-dynamic-marker"))
-        assertFalse(encoded.contains("blockCounts"))
-    }
-    @Test fun portableChoicesExcludeLocalConfirmationAndHostMetadataWhileLegacyCountsRemainReadable() {
-        val unlock = AccountPreferences.RESTRICTED_FEATURES_UNLOCKED.key
+    @Test fun portableRulesTextsDynamicTabsAndCountsRoundTripWithoutLocalStateOrHostMetadata() {
+        val rules = listOf(
+            ReplyPreferences.PB_LIKE_AUTO_REPLY_TEXT to "+3",
+            PostFilterPreferences.FILTER_POST_USER_ID_LIST to "1001,1002",
+            PostFilterPreferences.FILTER_POST_FORUM_KEYWORD_LIST to "水吧",
+            PostFilterPreferences.FILTER_POST_FORUM_REGEX_LIST to "^广告.*",
+            PostFilterPreferences.FILTER_POST_CONTENT_KEYWORD_LIST to "推广",
+            PostFilterPreferences.FILTER_POST_CONTENT_REGEX_LIST to "vx\\d+",
+            CommentFilterPreferences.CONTENT_KEYWORD_LIST to "代刷",
+            CommentFilterPreferences.CONTENT_REGEX_LIST to "qq\\d+",
+            PostFilterPreferences.FILTER_POST_MODEL_SCORE_THRESHOLDS to "manual=0.25",
+            PostFilterPreferences.FILTER_POST_MODEL_SCORE_AUTO_PERCENTILES to "automatic=10",
+            TabPreferences.HOME_TOP_TAB_FIXED_SELECTION_JSON to """[{"key":"code:tab_a","label":"动态A"}]""",
+            TabPreferences.HOME_TOP_TAB_DISABLED_KEYS to "recommend,code:dynamic_hidden",
+        )
+        val stored = rules.associate { (pref, value) -> pref.key to value as Any }.toMutableMap()
+        stored[AccountPreferences.RESTRICTED_FEATURES_UNLOCKED.key] = true
+        stored[FirstInstallWarningState.KEY_FIRST_INSTALL_WARNING_ACKNOWLEDGED] = true
+        stored[TabPreferences.HOME_TOP_TAB_CATALOG_JSON.key] = """[{"key":"code:tab_a"}]"""
         val remoteLock = RemoteEnvironmentState.REMOTE_RESTRICTED_FEATURES_LOCK_ACTIVE.key
-        val stored = UserSettings(mapOf(
-            unlock to true,
-            remoteLock to true,
-            "user_settings_version_code" to 51,
-            "account_cookie" to "not a module setting",
-        ))
-        val portable = BackupPreferences.collect(stored)
+        stored[remoteLock] = true
+        stored["user_settings_version_code"] = 51
+        stored["account_cookie"] = "not a module setting"
+        val portable = BackupPreferences.collect(UserSettings(stored))
+        assertFalse(FirstInstallWarningState.KEY_FIRST_INSTALL_WARNING_ACKNOWLEDGED in portable)
         val counts = BlockCountStats.Snapshot(3_000_000_000L, 14L)
         val encoded = SettingsBackupDocument(portable, counts).encode()
         val decoded = SettingsBackupDocument.read(encoded.byteInputStream(Charsets.UTF_8))
 
         assertEquals(portable, decoded.settings)
-        assertFalse(unlock in decoded.settings)
+        rules.forEach { (pref, expected) ->
+            assertEquals("Expected ${pref.key} to survive export", expected, decoded.settings[pref.key])
+        }
+        assertFalse(AccountPreferences.RESTRICTED_FEATURES_UNLOCKED.key in decoded.settings)
+        assertFalse(TabPreferences.HOME_TOP_TAB_CATALOG_JSON.key in decoded.settings)
         assertEquals(counts, decoded.blockCounts)
         assertFalse(encoded.contains(remoteLock))
         assertFalse(encoded.contains("user_settings_version_code"))
@@ -62,16 +69,67 @@ class SettingsBackupTest {
         assertEquals(15, BottomTabLiquidGlassPreferences.read(restored).surfaceAlphaPercent)
     }
 
+    @Test fun fullBackupRestoresExplicitGlassTintAndDefaultAcrossRepeatedInitialization() {
+        val glass = BottomTabLiquidGlassPreferences
+        val choices = listOf(0, 4, 10, 30, 40, null)
+        val restored = choices.map { choice ->
+            val source = glassStore(mapOf(glass.ENABLED to true))
+            glass.ensureInitialized(source.prefs)
+            if (choice != null) glass.save(source.prefs, BottomTabLiquidGlassConfig(surfaceAlphaPercent = choice))
+            val settings = BackupPreferences.collect(UserSettingsReader.read(source.prefs))
+            val document = SettingsBackupDocument.read(SettingsBackupDocument(settings, null).encodeBytes().inputStream())
+            assertFalse(glass.SURFACE_ALPHA_RECALIBRATED in document.settings)
+            val target = glassStore(mapOf(glass.SURFACE_ALPHA_PERCENT to 18, glass.SURFACE_ALPHA_RECALIBRATED to true))
+            val edits = BackupPreferences.prepareReplace(target.prefs, document.settings)
+            assertEquals(SettingsBackup.RestoreResult.APPLIED, SettingsBackup.commitRestore(listOf(edits)) { true })
+            assertEquals(choice, target.values[glass.SURFACE_ALPHA_PERCENT])
+            glass.ensureInitialized(target.prefs)
+            val writes = target.writes
+            val result = glass.read(target.prefs).surfaceAlphaPercent
+            glass.ensureInitialized(target.prefs)
+            assertEquals(result, glass.read(target.prefs).surfaceAlphaPercent)
+            assertEquals(writes, target.writes)
+            result
+        }
+        assertEquals(choices.map { it ?: BottomTabLiquidGlassConfig.DEFAULT_SURFACE_ALPHA_PERCENT }, restored)
+    }
+
+    @Test fun partialGlassRestoreKeepsTintMigrationIndependentOfEnablementAndRollsBackMarkers() {
+        val glass = BottomTabLiquidGlassPreferences
+        val original = mapOf(glass.SURFACE_ALPHA_PERCENT to 4, glass.SURFACE_ALPHA_RECALIBRATED to true)
+        val target = glassStore(original)
+        val (enable, _) = BackupPreferences.prepareReplace(target.prefs, mapOf(glass.ENABLED to true))
+        assertTrue(enable.commit())
+        glass.ensureInitialized(target.prefs)
+        assertEquals(4, glass.read(target.prefs).surfaceAlphaPercent)
+
+        val v2 = "floating_bottom_bar_surface_alpha_recalibrated_v2"
+        val previous = mapOf(glass.ENABLED to true, glass.SURFACE_ALPHA_PERCENT to 0, v2 to true)
+        val legacy = glassStore(previous)
+        val (replace, rollback) = BackupPreferences.prepareReplace(legacy.prefs, mapOf(glass.SURFACE_ALPHA_PERCENT to 10))
+        assertTrue(replace.commit())
+        glass.ensureInitialized(legacy.prefs)
+        assertEquals(10, glass.read(legacy.prefs).surfaceAlphaPercent)
+        assertFalse(legacy.prefs.contains(v2))
+        assertTrue(rollback.commit())
+        assertEquals(previous, legacy.values)
+    }
+
+    private fun glassStore(values: Map<String, Any>) = TestPreferences(
+        values.toMutableMap(), readMethods = setOf("getAll", "getBoolean", "getInt"),
+        editorMethods = setOf("putBoolean", "putInt", "putString", "remove", "apply", "commit"),
+    )
+
     @Test fun automaticModelScoreRulesDoNotCarryTheirPreviouslyComputedThreshold() {
         val thresholds = PostFilterPreferences.FILTER_POST_MODEL_SCORE_THRESHOLDS.key
         val percentiles = PostFilterPreferences.FILTER_POST_MODEL_SCORE_AUTO_PERCENTILES.key
         val stored = mapOf(thresholds to "manual=0.25\nautomatic=0.9", percentiles to "automatic=10")
 
         val exported = BackupPreferences.collect(UserSettings(stored))
-        val imported = SettingsBackupDocument.decode(SettingsBackupDocument(stored, null).encode()).settings
+        val imported = SettingsBackupDocument.decode(SettingsBackupDocument(exported, null).encode()).settings
 
-        assertFalse(thresholds in exported)
-        assertFalse(percentiles in exported)
+        assertEquals("manual=0.25", exported[thresholds])
+        assertEquals("automatic=10", exported[percentiles])
         assertEquals("manual=0.25", imported[thresholds])
         assertEquals("automatic=10", imported[percentiles])
     }
@@ -131,6 +189,34 @@ class SettingsBackupTest {
         assertEquals(mapOf(unlock to true, "unrecognized" to "local"), stored.values)
         assertTrue(previous.commit())
         assertEquals(true, stored.values[autoSignIn])
+    }
+
+    @Test fun legacyOriginalImageRestoreSurvivesInitializationWithoutEnablingOtherMediaChoices() {
+        val master = ImageMediaPreferences.KEY_ENABLE_IMAGE_MEDIA
+        val original = ImageMediaPreferences.KEY_DEFAULT_ORIGINAL_IMAGE
+        val upload = ImageMediaPreferences.KEY_PREFER_ORIGINAL_UPLOAD
+        val legacy = BackupPreferences.collect(UserSettings(mapOf(original to true))) -
+            ImageMediaPreferences.preferences.map { it.key }.filter { it != original }.toSet()
+        val store = TestPreferences(mutableMapOf<String, Any>(), readMethods = setOf("getAll", "getBoolean"),
+            editorMethods = setOf("putBoolean", "putInt", "putString", "remove", "commit", "apply"))
+        ImageMediaPreferences.ensureInitialized(store.prefs)
+        fun restoredMaster(settings: Map<String, Any?>): Boolean {
+            val before = store.values.toMap()
+            val document = SettingsBackupDocument.read(SettingsBackupDocument(settings, null).encodeBytes().inputStream())
+            val (apply, rollback) = BackupPreferences.prepareReplace(store.prefs, document.settings)
+            assertTrue(apply.commit())
+            ImageMediaPreferences.ensureInitialized(store.prefs)
+            val enabled = ImageMediaPreferences.isMasterConfigured(UserSettings(store.values))
+            assertTrue(store.prefs.getBoolean(original, false))
+            assertTrue(rollback.commit())
+            assertEquals(before, store.values)
+            return enabled
+        }
+        assertTrue(restoredMaster(legacy))
+        assertFalse(restoredMaster(legacy + (master to false)))
+        assertFalse(restoredMaster(mapOf(original to true, upload to true)))
+        store.prefs.edit().putBoolean(upload, true).apply()
+        assertFalse(restoredMaster(mapOf(original to true)))
     }
 
     @Test fun commentRestoreDistinguishesOldMasterFromExplicitLevelChoiceAndRollsBackBoth() {
